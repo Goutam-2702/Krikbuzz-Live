@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #F5F5EF;
+    color: #202820;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F5F5EF;
+    color: #202820;
+    min-height: 100vh;
+  }
+}
+
+.score-tabular {
+  font-variant-numeric: tabular-nums;
+}

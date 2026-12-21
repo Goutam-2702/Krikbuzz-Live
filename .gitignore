@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+apps/*/node_modules/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+apps/*/.env
+apps/*/.env.local
+
+# Build outputs
+dist/
+build/
+.next/
+apps/web/.next/
+apps/api/dist/
+out/
+
+# Logs & caches
+*.log
+npm-debug.log*
+.tsbuildinfo
+coverage/
+.vitest/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

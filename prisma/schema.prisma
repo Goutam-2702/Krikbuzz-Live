@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  ABANDONED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(FAN)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Match {
+  id             String      @id @default(cuid())
+  title          String
+  team1          String
+  team2          String
+  status         MatchStatus @default(UPCOMING)
+  currentInnings Int         @default(1)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@map("matches")
+}
+
+// ============================================================================
+// DAY 2+ ARCHITECTURAL ROADMAP (Not implemented on Day 1)
+// ============================================================================
+// Future models planned for subsequent days:
+// - Innings: tracks battingTeam, bowlingTeam, totalRuns, wickets, overs, matchId
+// - Ball: ball-by-ball event log (over, ballNumber, runs, extras, isWicket, inningsId)
+// - Commentary: AI-generated & broadcast commentary linked to Match & Ball
+// - Prediction: fan match/over predictions linked to User & Match
+// - ChatMessage: real-time fan chat messages linked to User & Match
