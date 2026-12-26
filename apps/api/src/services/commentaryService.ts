@@ -132,11 +132,14 @@ export async function generateAndPersistCommentary(
 
     return saved;
   } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === 'P2002'
-    ) {
-      return prismaClient.commentary.findUnique({ where: { ballId: ctx.ballId } });
+    if (err instanceof Prisma.PrismaClientKnownRequestError) {
+      if (err.code === 'P2002') {
+        return prismaClient.commentary.findUnique({ where: { ballId: ctx.ballId } });
+      }
+      if (err.code === 'P2003') {
+        // Match/ball was deleted (e.g. test teardown) before async worker finished
+        return null;
+      }
     }
     throw err;
   }

@@ -80,3 +80,19 @@ export async function me(
     next(err);
   }
 }
+
+export async function meStats(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    if (!req.user) {
+      throw new AppError(401, 'Authentication is required.', 'UNAUTHORIZED');
+    }
+    const stats = await authService.getUserProfileStats(req.user.id);
+    res.status(200).json(stats);
+  } catch (err) {
+    next(err);
+  }
+}

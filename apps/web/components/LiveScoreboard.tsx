@@ -21,6 +21,8 @@ import { PredictionsPanel } from '@/components/PredictionsPanel';
 import { FanChatPanel } from '@/components/FanChatPanel';
 import { AskMatchPanel } from '@/components/AskMatchPanel';
 import { WicketNotificationToggle } from '@/components/WicketNotificationToggle';
+import { MatchSubNav } from '@/components/MatchSubNav';
+import { TacticalInsightsCard } from '@/components/TacticalInsightsCard';
 
 function getBallChipLabel(ball: BallEvent): string {
   if (ball.wicket) {
@@ -256,6 +258,8 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
         </div>
       )}
 
+      <MatchSubNav matchId={matchId} />
+
       {error && !isOfflineCached && (
         <div
           role="alert"
@@ -448,6 +452,9 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
         legalBalls={scorecard.legalBalls}
         leaderboard={leaderboard}
       />
+
+      {/* Grounded Tactical Match Insights */}
+      <TacticalInsightsCard matchId={matchId} />
 
       {/* Completed Innings Summaries */}
       {summaries.length > 0 && (

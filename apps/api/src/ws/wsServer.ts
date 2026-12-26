@@ -2,7 +2,7 @@ import type { Server as HttpServer, IncomingMessage } from 'node:http';
 import { URL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
 import { prisma } from '../config/prisma';
-import { getBallsSince } from '../services/matchScoringService';
+import { getBallsBatchSince } from '../services/matchScoringService';
 import {
   BallWsEvent,
   MatchRealtimeEvent,
@@ -14,10 +14,19 @@ interface AliveWebSocket extends WebSocket {
   isAlive?: boolean;
 }
 
+const REPLAY_BATCH_SIZE = 200;
+let activeWsClients = 0;
+
+export function getActiveWsClientCount(): number {
+  return activeWsClients;
+}
+
 export function attachWebSocketServer(
   httpServer: HttpServer,
-  bus: RealtimeBus = realtimeBus
+  bus: RealtimeBus = realtimeBus,
+  options: { replayBatchSize?: number } = {}
 ): WebSocketServer {
+  const batchSize = options.replayBatchSize ?? REPLAY_BATCH_SIZE;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   const heartbeatInterval = setInterval(() => {
@@ -34,6 +43,7 @@ export function attachWebSocketServer(
 
   wss.on('close', () => {
     clearInterval(heartbeatInterval);
+    activeWsClients = 0;
   });
 
   httpServer.on('upgrade', (req: IncomingMessage, socket, head) => {
@@ -77,6 +87,15 @@ export function attachWebSocketServer(
     ) => {
       const { matchId, since } = meta;
       ws.isAlive = true;
+      activeWsClients += 1;
+      let decremented = false;
+      const decrementClients = () => {
+        if (!decremented) {
+          decremented = true;
+          activeWsClients = Math.max(0, activeWsClients - 1);
+        }
+      };
+
       ws.on('pong', () => {
         ws.isAlive = true;
       });
@@ -86,6 +105,7 @@ export function attachWebSocketServer(
         select: { id: true },
       });
       if (!matchExists) {
+        decrementClients();
         ws.close(4004, 'Match not found');
         return;
       }
@@ -101,18 +121,42 @@ export function attachWebSocketServer(
         }
       };
 
+      /**
+       * Paginated replay from PostgreSQL between (fromSeq, upToSeqExclusive].
+       * Uses bounded batches so arbitrarily large disconnections never load
+       * the full match history into memory.
+       */
+      const replayRangeFromDb = async (
+        fromSeq: number,
+        upToSeqExclusive?: number
+      ) => {
+        let cursor = fromSeq;
+        while (!closed) {
+          const batch = await getBallsBatchSince(matchId, cursor, batchSize);
+          if (batch.length === 0) break;
+
+          for (const b of batch) {
+            if (closed) return;
+            if (upToSeqExclusive !== undefined && b.seq >= upToSeqExclusive) {
+              return;
+            }
+            if (b.seq > lastSentSeq) {
+              sendJson({ type: 'ball', ...b });
+              lastSentSeq = b.seq;
+            }
+            cursor = b.seq;
+          }
+
+          if (batch.length < batchSize) break;
+        }
+      };
+
       const deliverBallWithGapRecovery = async (ballEvent: BallWsEvent) => {
         if (ballEvent.seq <= lastSentSeq) {
           return;
         }
         if (ballEvent.seq > lastSentSeq + 1) {
-          const missing = await getBallsSince(matchId, lastSentSeq);
-          for (const m of missing) {
-            if (m.seq > lastSentSeq && m.seq < ballEvent.seq) {
-              sendJson({ type: 'ball', ...m });
-              lastSentSeq = m.seq;
-            }
-          }
+          await replayRangeFromDb(lastSentSeq, ballEvent.seq);
         }
         if (ballEvent.seq > lastSentSeq) {
           sendJson(ballEvent);
@@ -137,26 +181,21 @@ export function attachWebSocketServer(
 
       ws.on('close', () => {
         closed = true;
+        decrementClients();
         unsubscribe();
       });
 
       ws.on('error', () => {
         closed = true;
+        decrementClients();
         unsubscribe();
       });
 
       try {
-        // Replay historical balls with seq > since
-        const historical = await getBallsSince(matchId, since);
-        for (const ball of historical) {
-          if (closed) return;
-          if (ball.seq > lastSentSeq) {
-            sendJson({ type: 'ball', ...ball });
-            lastSentSeq = ball.seq;
-          }
-        }
+        // 1. Paginated historical replay from PostgreSQL where seq > since
+        await replayRangeFromDb(since);
 
-        // Drain buffered live events in order, deduplicating & recovering any gaps
+        // 2. Drain buffered live events in order, deduplicating & recovering any gaps
         while (liveBuffer.length > 0 && !closed) {
           const buffered = liveBuffer.shift()!;
           if (buffered.type === 'ball') {
@@ -177,6 +216,7 @@ export function attachWebSocketServer(
           })
         );
         if (!closed) {
+          decrementClients();
           ws.close(1011, 'Replay failed');
         }
       }

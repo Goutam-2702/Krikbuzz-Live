@@ -1,15 +1,39 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Loader2, Play, ShieldCheck } from 'lucide-react';
+import { Activity, Loader2, Play, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { ApiError, simulateDeliveryApi } from '@/lib/api';
+import {
+  type AdminDiagnosticsData,
+  ApiError,
+  getAdminDiagnosticsApi,
+  simulateDeliveryApi,
+} from '@/lib/api';
 
 export default function AdminPage() {
   const { user, token, isLoading } = useAuth();
   const [simulating, setSimulating] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+  const [diag, setDiag] = useState<AdminDiagnosticsData | null>(null);
+  const [loadingDiag, setLoadingDiag] = useState(false);
+
+  const loadDiagnostics = useCallback(async () => {
+    if (!token || user?.role !== 'admin') return;
+    setLoadingDiag(true);
+    try {
+      const res = await getAdminDiagnosticsApi(token);
+      setDiag(res);
+    } catch {
+      // Ignore transient errors
+    } finally {
+      setLoadingDiag(false);
+    }
+  }, [token, user?.role]);
+
+  useEffect(() => {
+    void loadDiagnostics();
+  }, [loadDiagnostics]);
 
   if (isLoading) {
     return (
@@ -25,7 +49,7 @@ export default function AdminPage() {
         <div className="rounded-[12px] border border-[#E2E6DF] bg-white p-6 space-y-3">
           <h1 className="text-lg font-bold text-[#17241D]">Admin Console</h1>
           <p className="text-sm text-[#66736A]">
-            Administrator authentication is required to access match simulation and fixture controls.
+            Administrator authentication is required to access match simulation and system diagnostics.
           </p>
           <Link
             href="/login"
@@ -47,6 +71,7 @@ export default function AdminPage() {
       setStatus(
         `Persisted seq #${res.ball.seq}: ${res.scorecard.runs}/${res.scorecard.wickets} (${res.scorecard.overs} ov)`
       );
+      void loadDiagnostics();
     } catch (err) {
       setStatus(err instanceof ApiError ? err.message : 'Simulation failed.');
     } finally {
@@ -60,6 +85,66 @@ export default function AdminPage() {
         <ShieldCheck className="h-5 w-5 text-[#176B45]" />
         <h1 className="text-2xl font-bold text-[#17241D]">Admin Control Panel</h1>
       </div>
+
+      {/* System Diagnostics */}
+      <section className="rounded-[12px] border border-[#E2E6DF] bg-white p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Activity className="h-4 w-4 text-[#176B45]" />
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#17241D]">
+              Backend Diagnostics
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadDiagnostics()}
+            disabled={loadingDiag}
+            className="inline-flex items-center gap-1 rounded-[8px] border border-[#E2E6DF] px-2.5 py-1 text-xs font-medium text-[#202820] hover:bg-[#F5F5EF]"
+          >
+            <RefreshCw className={`h-3 w-3 ${loadingDiag ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+
+        {diag ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs score-tabular">
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">Database</p>
+              <p className="mt-1 font-bold text-[#176B45]">
+                {diag.database.connected ? 'Connected' : 'Disconnected'}
+              </p>
+            </div>
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">Redis</p>
+              <p className="mt-1 font-bold text-[#17241D]">
+                {diag.redis.connected ? 'Connected' : 'In-Memory Fallback'}
+              </p>
+            </div>
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">Active WS Clients</p>
+              <p className="mt-1 font-bold text-[#17241D]">{diag.websocket.activeClients}</p>
+            </div>
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">Simulator</p>
+              <p className="mt-1 font-bold text-[#17241D]">
+                {diag.simulator.running ? 'Running (2.5s)' : 'Stopped'}
+              </p>
+            </div>
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">Latest Demo Seq</p>
+              <p className="mt-1 font-bold text-[#176B45]">#{diag.latestDemoSeq}</p>
+            </div>
+            <div className="rounded-[8px] border border-[#E2E6DF] bg-[#F5F5EF] p-3">
+              <p className="text-[#66736A] uppercase text-[10px] font-bold">AI Provider</p>
+              <p className="mt-1 font-bold text-[#17241D]">
+                {diag.ai.activeProvider} ({diag.ai.model})
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-[#66736A]">Loading diagnostics...</p>
+        )}
+      </section>
 
       <div className="rounded-[12px] border border-[#E2E6DF] bg-white p-5 space-y-4">
         <h2 className="text-sm font-bold uppercase tracking-wider text-[#17241D]">

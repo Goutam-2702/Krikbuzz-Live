@@ -5,7 +5,9 @@ import { env } from './config/env';
 import healthRoutes from './routes/healthRoutes';
 import authRoutes from './routes/authRoutes';
 import matchRoutes from './routes/matchRoutes';
+import adminRoutes from './routes/adminRoutes';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { requestIdMiddleware } from './middleware/requestId';
 
 export function createApp() {
   const app = express();
@@ -26,10 +28,12 @@ export function createApp() {
     })
   );
   app.use(express.json({ limit: '1mb' }));
+  app.use(requestIdMiddleware);
 
   app.use('/api', healthRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/matches', matchRoutes);
+  app.use('/api/admin', adminRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,6 +1,8 @@
 # Krikbuzz Live
 
-**Krikbuzz Live** is a full-stack live cricket match centre with AI, built for a competitive hackathon with an editorial sports broadcast aesthetic.
+[![CI](https://github.com/Goutam-2702/Krikbuzz-Live/actions/workflows/ci.yml/badge.svg)](https://github.com/Goutam-2702/Krikbuzz-Live/actions/workflows/ci.yml)
+
+**Krikbuzz Live** is an always-live cricket match centre with real-time WebSockets, persistent cricket scoring, AI commentary, predictions, fan chat, and grounded match analytics.
 
 ## Technology Stack
 
@@ -31,7 +33,7 @@
 - **M5 Moderated Fan Chat:** Persistent match chat (`POST /api/matches/:id/chat`) with AI + conservative deterministic moderation (`HTTP 422` on abuse, never stored/broadcast) and 5-messages-per-10-seconds rate limiting (`HTTP 429`).
 - **M6 & G2 AI Features:** Provider-independent Gemini/Groq abstraction with deterministic fallbacks for async ball-by-ball commentary, PostgreSQL-grounded Ask the Match (`POST /api/matches/:id/ask`), and async AI innings summaries.
 - **G1 Redis Multi-Instance Scaling:** Redis Pub/Sub cross-instance broadcasting and distributed simulator leader lock (`docker-compose.yml` includes `redis:7-alpine`).
-- **M7 Frontend, PWA, Wicket Alerts & Voice:** Full Match Centre at `/matches/demo`, `/profile`, `/admin`, `/leaderboard`, installable PWA (`manifest.webmanifest` + `sw.js` offline scorecard cache), browser wicket notifications, and Web Speech API voice input/output.
+- **M7 Frontend, PWA, Wicket Alerts & Voice:** Full Match Centre at `/matches/demo`, `/matches/[id]/analytics` (Manhattan, Worm, Run-rate, Wicket timeline, Boundaries), `/matches/[id]/players` (batting & bowling cards), `/matches/[id]/history`, `/profile`, `/admin` (with system diagnostics), `/leaderboard`, installable PWA (`manifest.webmanifest` + `sw.js` offline scorecard cache), browser wicket notifications, and Web Speech API voice input/output.
 
 ## How the Cricket Scoring Engine & Simulator Work
 
@@ -114,6 +116,12 @@ npm run build
 | `GET` | `/api/matches/:id` | Public | Fetches a single fixture by ID |
 | `GET` | `/api/matches/:id/scorecard` | Public | Returns live/persisted scorecard, crease batters, bowler, and current over |
 | `GET` | `/api/matches/:id/balls?since=:seq` | Public | Returns persisted deliveries with `seq > since` in ascending order |
+| `GET` | `/api/matches/:id/analytics` | Public | Returns Manhattan, Worm, Run-rate progression, Wickets, and Boundary stats |
+| `GET` | `/api/matches/:id/players` | Public | Returns batting & bowling performance cards from persisted balls |
+| `GET` | `/api/matches/:id/history` | Public | Returns past cycles, innings, and AI innings summaries |
+| `GET` | `/api/matches/:id/insights` | Public | Returns grounded tactical momentum & insights |
+| `GET` | `/api/ready` | Public | Readiness check for PostgreSQL & Redis |
+| `GET` | `/api/admin/diagnostics` | Admin JWT | Returns DB, Redis, WS client count, simulator, and AI provider diagnostics |
 | `POST` | `/api/matches` | Admin JWT | Creates a new fixture (`403` for `FAN`) |
 | `POST` | `/api/matches/:id/simulate` | Admin JWT | Executes one controlled simulation step (`401` unauthenticated, `403` for `FAN`) |
 

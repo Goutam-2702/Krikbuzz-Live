@@ -53,6 +53,14 @@ export async function submitPrediction(
 
   try {
     return await prismaClient.$transaction(async (tx) => {
+      // Acquire the same parent-match row lock as processDelivery to eliminate TOCTOU races
+      const lockedRows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM matches WHERE id = ${matchId} FOR UPDATE
+      `;
+      if (lockedRows.length === 0) {
+        throw new AppError(404, 'Match not found.', 'MATCH_NOT_FOUND');
+      }
+
       const match = await tx.match.findUnique({ where: { id: matchId } });
       if (!match) {
         throw new AppError(404, 'Match not found.', 'MATCH_NOT_FOUND');

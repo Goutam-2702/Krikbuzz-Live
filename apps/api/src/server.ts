@@ -28,3 +28,26 @@ async function shutdown(signal: string) {
 
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+process.on('unhandledRejection', (reason) => {
+  console.error(
+    JSON.stringify({
+      level: 'error',
+      component: 'process',
+      msg: 'Unhandled promise rejection',
+      error: reason instanceof Error ? reason.message : String(reason),
+    })
+  );
+});
+
+process.on('uncaughtException', (err) => {
+  console.error(
+    JSON.stringify({
+      level: 'fatal',
+      component: 'process',
+      msg: 'Uncaught exception',
+      error: err.message,
+    })
+  );
+  void shutdown('UNCAUGHT_EXCEPTION');
+});

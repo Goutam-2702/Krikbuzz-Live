@@ -267,3 +267,45 @@ export async function getUserProfile(userId: string): Promise<{ user: PublicUser
     },
   };
 }
+
+export async function getUserProfileStats(userId: string) {
+  const predictions = await prisma.prediction.findMany({
+    where: { userId },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    include: {
+      match: { select: { id: true, title: true } },
+    },
+  });
+
+  const predictionsMade = predictions.length;
+  const scored = predictions.filter((p) => p.pointsAwarded !== null);
+  const totalPoints = scored.reduce((s, p) => s + (p.pointsAwarded ?? 0), 0);
+  const correctPredictions = scored.filter((p) => p.isCorrect === true).length;
+  const accuracy =
+    scored.length > 0
+      ? Number(((correctPredictions / scored.length) * 100).toFixed(1))
+      : 0;
+  const matchesParticipated = new Set(predictions.map((p) => p.matchId)).size;
+
+  return {
+    totalPoints,
+    predictionsMade,
+    scoredPredictions: scored.length,
+    correctPredictions,
+    accuracy,
+    matchesParticipated,
+    recentPredictions: predictions.slice(0, 15).map((p) => ({
+      id: p.id,
+      matchId: p.matchId,
+      matchTitle: p.match.title,
+      cycle: p.cycle,
+      inningsNumber: p.inningsNumber,
+      over: p.over,
+      bucket: p.bucket,
+      pointsAwarded: p.pointsAwarded,
+      isCorrect: p.isCorrect,
+      createdAt: p.createdAt.toISOString(),
+    })),
+  };
+}

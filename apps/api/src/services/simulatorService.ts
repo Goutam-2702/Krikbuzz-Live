@@ -194,3 +194,11 @@ export async function stopDemoSimulator(): Promise<void> {
     await singletonSimulator.stop();
   }
 }
+
+export function getSimulatorDiagnostics() {
+  return {
+    running: singletonSimulator?.isRunning() ?? false,
+    matchId: 'demo',
+    intervalMs: DEFAULT_INTERVAL_MS,
+  };
+}

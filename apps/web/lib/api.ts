@@ -104,7 +104,9 @@ export interface ScorecardData {
   currentBowler: string;
   status: MatchItem['status'];
   inningsStatus: 'ACTIVE' | 'COMPLETED';
+  latestSeq: number;
   currentOver: BallEvent[];
+  recentBalls: BallEvent[];
   inningsHistory: InningsHistoryItem[];
 }
 
@@ -434,5 +436,229 @@ export async function createMatchApi(
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
+  });
+}
+
+export interface MatchAnalyticsData {
+  matchId: string;
+  cycle: number;
+  currentInnings: number;
+  manhattan: Array<{
+    inningsNumber: number;
+    battingTeam: string;
+    over: number;
+    overLabel: number;
+    runs: number;
+    extras: number;
+    wickets: number;
+  }>;
+  worm: Array<{
+    inningsNumber: number;
+    battingTeam: string;
+    legalBall: number;
+    overs: string;
+    cumulativeRuns: number;
+    wickets: number;
+  }>;
+  runRateProgression: Array<{
+    inningsNumber: number;
+    over: number;
+    overLabel: number;
+    overRunRate: number;
+    cumulativeRunRate: number;
+    requiredRunRate: number | null;
+  }>;
+  wicketsTimeline: Array<{
+    seq: number;
+    inningsNumber: number;
+    over: number;
+    ball: number;
+    overs: string;
+    batter: string;
+    bowler: string;
+    wicketType: string | null;
+    scoreRuns: number;
+    scoreWickets: number;
+  }>;
+  boundaries: {
+    fours: number;
+    sixes: number;
+    boundaryRuns: number;
+    totalRuns: number;
+    totalLegalBalls: number;
+    dotBalls: number;
+    dotBallPercentage: number;
+  };
+}
+
+export interface MatchPlayersData {
+  matchId: string;
+  cycle: number;
+  innings: Array<{
+    inningsNumber: number;
+    battingTeam: string;
+    bowlingTeam: string;
+    runs: number;
+    wickets: number;
+    overs: string;
+    batters: Array<{
+      name: string;
+      runs: number;
+      ballsFaced: number;
+      fours: number;
+      sixes: number;
+      strikeRate: number;
+      isOut: boolean;
+      dismissalText: string;
+    }>;
+    bowlers: Array<{
+      name: string;
+      legalBalls: number;
+      overs: string;
+      runsConceded: number;
+      wickets: number;
+      economyRate: number;
+      wides: number;
+      noBalls: number;
+    }>;
+  }>;
+}
+
+export interface MatchHistoryData {
+  matchId: string;
+  currentCycle: number;
+  innings: Array<{
+    id: string;
+    cycle: number;
+    inningsNumber: number;
+    battingTeam: string;
+    bowlingTeam: string;
+    runs: number;
+    wickets: number;
+    overs: string;
+    runRate: number;
+    status: 'ACTIVE' | 'COMPLETED';
+    createdAt: string;
+    summary: {
+      summaryText: string;
+      battingHighlights: string[];
+      bowlingHighlights: string[];
+      source: string;
+    } | null;
+  }>;
+}
+
+export interface TacticalInsightsData {
+  matchId: string;
+  cycle: number;
+  inningsNumber: number;
+  overs: string;
+  momentum: 'BATTING' | 'BOWLING' | 'BALANCED';
+  insights: string[];
+  narrative: string;
+  source: string;
+  calculatedAt: string;
+}
+
+export interface AdminDiagnosticsData {
+  status: string;
+  uptimeSeconds: number;
+  database: { connected: boolean };
+  redis: { connected: boolean };
+  websocket: { activeClients: number };
+  simulator: { running: boolean; matchId: string; intervalMs: number };
+  ai: {
+    configuredMode: string;
+    activeProvider: string;
+    geminiConfigured: boolean;
+    groqConfigured: boolean;
+    model: string;
+    failureCount: number;
+    lastFailureAt: string | null;
+  };
+  latestDemoSeq: number;
+  latestBallAt: string | null;
+  latestCommentary: {
+    seq: number;
+    source: string;
+    provider: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface ProfileStatsData {
+  totalPoints: number;
+  predictionsMade: number;
+  scoredPredictions: number;
+  correctPredictions: number;
+  accuracy: number;
+  matchesParticipated: number;
+  recentPredictions: Array<{
+    id: string;
+    matchId: string;
+    matchTitle: string;
+    cycle: number;
+    inningsNumber: number;
+    over: number;
+    bucket: string;
+    pointsAwarded: number | null;
+    isCorrect: boolean | null;
+    createdAt: string;
+  }>;
+}
+
+export async function getMatchAnalyticsApi(
+  matchId: string
+): Promise<MatchAnalyticsData> {
+  return request<MatchAnalyticsData>(
+    `/api/matches/${encodeURIComponent(matchId)}/analytics`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function getMatchPlayersApi(
+  matchId: string
+): Promise<MatchPlayersData> {
+  return request<MatchPlayersData>(
+    `/api/matches/${encodeURIComponent(matchId)}/players`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function getMatchHistoryApi(
+  matchId: string
+): Promise<MatchHistoryData> {
+  return request<MatchHistoryData>(
+    `/api/matches/${encodeURIComponent(matchId)}/history`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function getMatchInsightsApi(
+  matchId: string
+): Promise<TacticalInsightsData> {
+  return request<TacticalInsightsData>(
+    `/api/matches/${encodeURIComponent(matchId)}/insights`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function getAdminDiagnosticsApi(
+  token: string
+): Promise<AdminDiagnosticsData> {
+  return request<AdminDiagnosticsData>('/api/admin/diagnostics', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+}
+
+export async function getMyProfileStatsApi(
+  token: string
+): Promise<ProfileStatsData> {
+  return request<ProfileStatsData>('/api/auth/me/stats', {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+    cache: 'no-store',
   });
 }

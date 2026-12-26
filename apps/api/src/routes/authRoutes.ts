@@ -9,5 +9,6 @@ router.post('/signup', validateBody(authController.signupSchema), authController
 router.post('/login', validateBody(authController.loginSchema), authController.login);
 router.post('/google', validateBody(authController.googleLoginSchema), authController.googleLogin);
 router.get('/me', authenticate, authController.me);
+router.get('/me/stats', authenticate, authController.meStats);
 
 export default router;

@@ -19,6 +19,27 @@ export interface AiProviderClient {
   }): Promise<AiCompletionResult | null>;
 }
 
+let aiFailureCount = 0;
+let lastAiFailureAt: string | null = null;
+
+export function getAiDiagnostics() {
+  const active = resolveProvider();
+  return {
+    configuredMode: env.AI_PROVIDER,
+    activeProvider: active ?? 'deterministic-fallback',
+    geminiConfigured: Boolean(env.GEMINI_API_KEY),
+    groqConfigured: Boolean(env.GROQ_API_KEY),
+    model:
+      active === 'gemini'
+        ? env.GEMINI_MODEL
+        : active === 'groq'
+        ? env.GROQ_MODEL
+        : 'rule-based',
+    failureCount: aiFailureCount,
+    lastFailureAt: lastAiFailureAt,
+  };
+}
+
 function resolveProvider(): 'gemini' | 'groq' | null {
   if (env.AI_PROVIDER === 'fallback') return null;
   if (env.AI_PROVIDER === 'gemini') {
@@ -160,6 +181,8 @@ export function createAiProviderClient(
           usedFallback: false,
         };
       } catch (err) {
+        aiFailureCount += 1;
+        lastAiFailureAt = new Date().toISOString();
         console.error(
           JSON.stringify({
             level: 'warn',

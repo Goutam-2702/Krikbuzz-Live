@@ -4,6 +4,7 @@ import * as matchController from '../controllers/matchController';
 import * as predictionController from '../controllers/predictionController';
 import * as chatController from '../controllers/chatController';
 import * as aiController from '../controllers/aiController';
+import * as analyticsController from '../controllers/analyticsController';
 import { authenticate, requireRole } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 
@@ -17,6 +18,10 @@ router.get('/:id/leaderboard', predictionController.getLeaderboard);
 router.get('/:id/chat', chatController.getMessages);
 router.get('/:id/commentary', aiController.getCommentary);
 router.get('/:id/summaries', aiController.getSummaries);
+router.get('/:id/analytics', analyticsController.getAnalytics);
+router.get('/:id/players', analyticsController.getPlayerStats);
+router.get('/:id/history', analyticsController.getHistory);
+router.get('/:id/insights', analyticsController.getInsights);
 
 router.get(
   '/:id/predictions',

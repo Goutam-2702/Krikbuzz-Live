@@ -63,6 +63,7 @@ export interface ScorecardResponse {
     currentCycle: number;
     currentInnings: number;
   };
+  latestSeq: number;
   currentCycle: number;
   currentInnings: number;
   battingTeam: string;
@@ -78,6 +79,7 @@ export interface ScorecardResponse {
   status: MatchStatus;
   inningsStatus: InningsStatus;
   currentOver: FormattedBall[];
+  recentBalls: FormattedBall[];
   inningsHistory: Array<{
     id: string;
     cycle: number;
@@ -561,12 +563,36 @@ async function executeDeliveryOnInnings(
 }
 
 /**
+ * Fetches a bounded batch of balls for a match with seq > since in ascending sequence order.
+ * Used by cursor-based WebSocket replay pagination so large disconnections never load all history at once.
+ */
+export async function getBallsBatchSince(
+  matchId: string,
+  since: number,
+  batchSize = 200,
+  prismaClient: PrismaClient = defaultPrisma
+): Promise<FormattedBall[]> {
+  const safeLimit = Math.max(1, Math.min(1000, batchSize));
+  const balls = await prismaClient.ball.findMany({
+    where: {
+      matchId,
+      seq: { gt: since },
+    },
+    orderBy: { seq: 'asc' },
+    take: safeLimit,
+  });
+
+  return balls.map(formatBallRecord);
+}
+
+/**
  * Fetches balls for a match with seq > since in ascending sequence order.
  */
 export async function getBallsSince(
   matchId: string,
   since: number,
-  prismaClient: PrismaClient = defaultPrisma
+  prismaClient: PrismaClient = defaultPrisma,
+  limit = 500
 ): Promise<FormattedBall[]> {
   const match = await prismaClient.match.findUnique({
     where: { id: matchId },
@@ -577,16 +603,7 @@ export async function getBallsSince(
     throw new AppError(404, 'Match not found.', 'MATCH_NOT_FOUND');
   }
 
-  const balls = await prismaClient.ball.findMany({
-    where: {
-      matchId,
-      seq: { gt: since },
-    },
-    orderBy: { seq: 'asc' },
-    take: 500,
-  });
-
-  return balls.map(formatBallRecord);
+  return getBallsBatchSince(matchId, since, limit, prismaClient);
 }
 
 /**
@@ -639,13 +656,23 @@ export async function getScorecard(
     currentOverBalls = overBalls.map(formatBallRecord);
   }
 
-  const recentInnings = await prismaClient.innings.findMany({
-    where: {
-      matchId: match.id,
-      cycle: match.currentCycle,
-    },
-    orderBy: { inningsNumber: 'asc' },
-  });
+  const [recentInnings, latestBallsDesc] = await Promise.all([
+    prismaClient.innings.findMany({
+      where: {
+        matchId: match.id,
+        cycle: match.currentCycle,
+      },
+      orderBy: { inningsNumber: 'asc' },
+    }),
+    prismaClient.ball.findMany({
+      where: { matchId: match.id },
+      orderBy: { seq: 'desc' },
+      take: 30,
+    }),
+  ]);
+
+  const recentBalls = latestBallsDesc.map(formatBallRecord);
+  const latestSeq = recentBalls[0]?.seq ?? 0;
 
   return {
     match: {
@@ -657,6 +684,7 @@ export async function getScorecard(
       currentCycle: match.currentCycle,
       currentInnings: match.currentInnings,
     },
+    latestSeq,
     currentCycle: match.currentCycle,
     currentInnings: match.currentInnings,
     battingTeam: currentInningsRecord?.battingTeam ?? battingTeam,
@@ -672,6 +700,7 @@ export async function getScorecard(
     status: match.status,
     inningsStatus: currentInningsRecord?.status ?? InningsStatus.ACTIVE,
     currentOver: currentOverBalls,
+    recentBalls,
     inningsHistory: recentInnings.map((inn) => {
       const s = calculateInningsScore({
         runs: inn.runs,

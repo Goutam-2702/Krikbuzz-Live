@@ -46,6 +46,7 @@ export interface UseLiveMatchResult {
 }
 
 const MAX_TIMELINE_BALLS = 150;
+const MAX_RECENT_DEDUP_SEQS = 500;
 const CACHE_KEY_PREFIX = 'krikbuzz_offline_scorecard_';
 
 function saveOfflineScorecard(matchId: string, scorecard: ScorecardData): void {
@@ -102,21 +103,35 @@ export function useLiveMatch(
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const lastSeqRef = useRef<number>(0);
-  const seenSeqsRef = useRef<Set<number>>(new Set());
+  // Bounded sliding-window deduplication (capped at MAX_RECENT_DEDUP_SEQS)
+  const recentSeqSetRef = useRef<Set<number>>(new Set());
+  const recentSeqQueueRef = useRef<number[]>([]);
   const seenChatIdsRef = useRef<Set<string>>(new Set());
   const notifiedWicketSeqsRef = useRef<Set<number>>(new Set());
   const scorecardDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onWicketRef = useRef(options.onWicket);
   onWicketRef.current = options.onWicket;
 
+  const trackSeenSeq = useCallback((seq: number) => {
+    if (recentSeqSetRef.current.has(seq)) return;
+    recentSeqSetRef.current.add(seq);
+    recentSeqQueueRef.current.push(seq);
+    while (recentSeqQueueRef.current.length > MAX_RECENT_DEDUP_SEQS) {
+      const oldest = recentSeqQueueRef.current.shift();
+      if (oldest !== undefined) {
+        recentSeqSetRef.current.delete(oldest);
+      }
+    }
+  }, []);
+
   const applyBallEvents = useCallback(
     (incoming: BallEvent[], triggerNotifications: boolean) => {
       const fresh: BallEvent[] = [];
       for (const b of incoming) {
-        if (b.seq <= lastSeqRef.current || seenSeqsRef.current.has(b.seq)) {
+        if (b.seq <= lastSeqRef.current || recentSeqSetRef.current.has(b.seq)) {
           continue;
         }
-        seenSeqsRef.current.add(b.seq);
+        trackSeenSeq(b.seq);
         fresh.push(b);
         if (b.seq > lastSeqRef.current) {
           lastSeqRef.current = b.seq;
@@ -128,6 +143,10 @@ export function useLiveMatch(
           !notifiedWicketSeqsRef.current.has(b.seq)
         ) {
           notifiedWicketSeqsRef.current.add(b.seq);
+          if (notifiedWicketSeqsRef.current.size > 100) {
+            const first = notifiedWicketSeqsRef.current.values().next().value;
+            if (first !== undefined) notifiedWicketSeqsRef.current.delete(first);
+          }
           onWicketRef.current?.(b);
         }
       }
@@ -141,7 +160,7 @@ export function useLiveMatch(
         );
       }
     },
-    []
+    [trackSeenSeq]
   );
 
   const appendChatMessage = useCallback((msg: ChatMessageItem) => {
@@ -165,20 +184,34 @@ export function useLiveMatch(
       }
 
       try {
-        const [sc, commRes, chatRes, lbRes, sumRes] = await Promise.all([
-          getMatchScorecardApi(matchId, signal),
-          getMatchCommentaryApi(matchId, 0, signal),
+        const sc = await getMatchScorecardApi(matchId, signal);
+        if (signal?.aborted) return;
+
+        // Initialize cursor & bounded recent timeline from consistent snapshot
+        if (sc.latestSeq > lastSeqRef.current) {
+          lastSeqRef.current = sc.latestSeq;
+        }
+        if (Array.isArray(sc.recentBalls) && sc.recentBalls.length > 0) {
+          for (const b of sc.recentBalls) {
+            trackSeenSeq(b.seq);
+          }
+          setBalls(sc.recentBalls.slice(0, MAX_TIMELINE_BALLS));
+        }
+
+        setScorecard(sc);
+        saveOfflineScorecard(matchId, sc);
+        setIsOfflineCached(false);
+        setLastUpdated(new Date());
+
+        const commSince = Math.max(0, (sc.latestSeq ?? 0) - 40);
+        const [commRes, chatRes, lbRes, sumRes] = await Promise.all([
+          getMatchCommentaryApi(matchId, commSince, signal),
           getChatMessagesApi(matchId),
           getLeaderboardApi(matchId),
           getMatchSummariesApi(matchId),
         ]);
 
         if (signal?.aborted) return;
-
-        setScorecard(sc);
-        saveOfflineScorecard(matchId, sc);
-        setIsOfflineCached(false);
-        setLastUpdated(new Date());
 
         if (commRes.commentary.length > 0) {
           setCommentaryBySeq((prev) => {
@@ -219,12 +252,13 @@ export function useLiveMatch(
         }
       }
     },
-    [matchId]
+    [matchId, trackSeenSeq]
   );
 
   useEffect(() => {
     lastSeqRef.current = 0;
-    seenSeqsRef.current = new Set();
+    recentSeqSetRef.current = new Set();
+    recentSeqQueueRef.current = [];
     seenChatIdsRef.current = new Set();
     setBalls([]);
     setCommentaryBySeq({});
@@ -284,7 +318,6 @@ export function useLiveMatch(
 
           if (payload.type === 'ball') {
             if (payload.seq > lastSeqRef.current + 1 && lastSeqRef.current > 0) {
-              // Gap recovery from PostgreSQL
               try {
                 const missing = await getMatchBallsApi(
                   matchId,
@@ -300,11 +333,11 @@ export function useLiveMatch(
             setLastUpdated(new Date());
             setIsOfflineCached(false);
 
-            // Optimistically update scorecard totals from the ball snapshot
             setScorecard((prev) =>
               prev
                 ? {
                     ...prev,
+                    latestSeq: Math.max(prev.latestSeq ?? 0, payload.seq),
                     runs: payload.score.runs,
                     wickets: payload.score.wickets,
                     overs: payload.score.overs,
@@ -315,7 +348,6 @@ export function useLiveMatch(
                 : prev
             );
 
-            // Debounce full scorecard fetch so initial WS replay of N balls triggers only 1 request
             if (scorecardDebounceRef.current) {
               clearTimeout(scorecardDebounceRef.current);
             }
@@ -394,8 +426,19 @@ export function useLiveMatch(
       ws?.close();
     };
 
+    const handleVisibilityChange = () => {
+      if (unmounted || document.visibilityState !== 'visible') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        if (!ws || ws.readyState === WebSocket.CLOSED) {
+          setConnectionStatus('reconnecting');
+          connectWebSocket();
+        }
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     void loadSnapshot(controller.signal).then(() => {
       if (!unmounted) {
@@ -408,6 +451,7 @@ export function useLiveMatch(
       controller.abort();
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (scorecardDebounceRef.current) clearTimeout(scorecardDebounceRef.current);
       ws?.close();
