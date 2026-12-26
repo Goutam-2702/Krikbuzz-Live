@@ -1,53 +1,33 @@
 # Krikbuzz Live
 
-[![CI](https://github.com/Goutam-2702/Krikbuzz-Live/actions/workflows/ci.yml/badge.svg)](https://github.com/Goutam-2702/Krikbuzz-Live/actions/workflows/ci.yml)
+**Krikbuzz Live** is an always-live cricket match centre I built to handle real-time ball-by-ball streaming, over outcome predictions, moderated fan chat, and grounded AI match insights.
 
-**Krikbuzz Live** is an always-live cricket match centre with real-time WebSockets, persistent cricket scoring, AI commentary, predictions, fan chat, and grounded match analytics.
+The goal was to build something that feels like a real cricket broadcast product rather than a generic dashboard: scores update over raw WebSockets within a second, reconnecting fans catch up on missed deliveries without gaps or duplicates, and every AI answer is anchored to verified PostgreSQL match records.
 
-## Technology Stack
+## What's Inside
+
+- **Live Match Centre (`/matches/demo`):** Sub-second WebSocket scoreboard with current striker/non-striker, bowler, over chips, and a ball-by-ball commentary feed.
+- **Autonomous Match Simulator:** Drives the `demo` T20 fixture continuously (~2.5s per delivery), handles legal and illegal deliveries (wides, no-balls, byes, leg-byes), transitions innings at 20 overs or 10 wickets, and loops cycles without resetting the global ball sequence (`seq`).
+- **Race-Free Reconnection Replay (`/ws?matchId=:id&since=:seq`):** Subscribes to live events first, buffers incoming deliveries while paginating historical balls in bounded 200-row batches from PostgreSQL, deduplicates, and recovers any sequence gaps before switching to live streaming.
+- **Over Predictions & Live Leaderboard:** Fans predict run buckets (`0-5`, `6-10`, `11+`) before an over starts. Predictions lock under the same PostgreSQL `FOR UPDATE` match row lock used by delivery processing, and overs are scored idempotently (`10` exact, `3` adjacent, `0` wrong).
+- **Moderated Fan Chat:** Match-room chat with a 5-messages-per-10-seconds rate limit (`HTTP 429`) and AI + deterministic abuse moderation (`HTTP 422`, never persisted or broadcast).
+- **Grounded AI Features (Gemini / Groq + Deterministic Fallback):**
+  - *Ball-by-ball commentary* generated asynchronously after each delivery commits so AI latency never slows down the live feed.
+  - *Ask the Match* (`POST /api/matches/:id/ask`) classifies questions into predefined intents, queries PostgreSQL directly (no LLM-generated SQL), and refuses unsupported questions.
+  - *Tactical Insights & Innings Summaries* computed from persisted deliveries.
+- **Cricket Analytics & Player Stats:** Dedicated `/matches/[id]/analytics` (Manhattan chart, Worm chart, run-rate progression, wicket timeline, boundary/dot-ball breakdown) and `/matches/[id]/players` (batting & bowling cards).
+- **Installable PWA, Wicket Alerts & Voice:** Service worker + `localStorage` caching for offline scorecards, browser wicket notifications, and Web Speech API voice input/output for Ask the Match.
+- **Redis Multi-Instance Scaling:** Redis Pub/Sub event fan-out, Redis-backed rate limiting, and a distributed simulator leader lock.
+
+## Tech Stack
 
 - **Frontend (`apps/web`):** Next.js (App Router), React, TypeScript (strict), Tailwind CSS, Lucide React
-- **Backend (`apps/api`):** Node.js, Express.js, TypeScript, Zod, JWT (`jsonwebtoken`), `bcryptjs`, Helmet, CORS
-- **Database:** PostgreSQL 16, Prisma ORM
-- **Testing:** Vitest, Supertest
-- **Infrastructure:** Docker Compose, npm workspaces
+- **Backend (`apps/api`):** Node.js, Express, TypeScript, raw `ws` WebSockets, Zod, JWT (`jsonwebtoken`), `bcryptjs`, `ioredis`
+- **Database:** PostgreSQL 16 + Prisma ORM
+- **Testing:** Vitest, Supertest, and a configurable WebSocket load-test runner (`tests/load/websocket-load-test.ts`)
+- **Infrastructure:** Docker Compose, Railway (`Dockerfile.api`), Vercel (`apps/web`)
 
-## Day 1 & Day 2 Completed Features
-
-### Day 1
-- Monorepo architecture (`apps/web`, `apps/api`, `prisma/`, `docs/`, `tests/`)
-- PostgreSQL + Prisma schema, migrations, and idempotent seeding (`demo` match + optional admin bootstrap)
-- JWT authentication (`signup`, `login`, `me`) with `FAN` and `ADMIN` role separation
-- Match listing (`GET /api/matches`) and admin-only fixture creation (`POST /api/matches`)
-
-### Day 2
-- **Persistent Cricket Data Models:** `Innings` and `Ball` models in PostgreSQL with unique constraints on `(matchId, cycle, inningsNumber)` and `(matchId, seq)`.
-- **Pure Cricket Scoring Engine (`apps/api/src/services/scoringEngine.ts`):** Handles dots, singles, doubles, triples, fours, sixes, wides, no-balls (including no-ball + bat runs), byes, leg-byes, wickets, cricket overs conversion (`legalBalls` integer -> `"8.4"`), run rate calculation, strike rotation, and innings completion (20 overs or 10 wickets).
-- **Transactional Persistence (`apps/api/src/services/matchScoringService.ts`):** Atomic `prisma.$transaction` with row-level `FOR UPDATE` locking on the match row so ball insertion and innings totals never drift.
-- **Always-Live Demo Simulator (`apps/api/src/services/simulatorService.ts`):** Starts automatically with the backend, generates realistic T20 deliveries every ~2.5s using non-overlapping sequential `setTimeout` scheduling, transitions innings automatically, cycles indefinitely (`currentCycle` increments after Innings 2), and resumes from persisted PostgreSQL state on restart without resetting sequence numbers.
-- **Live Scoreboard UI (`/matches/demo`):** Editorial broadcast scoreboard with `useLiveMatch` cursor-based REST polling (`?since=lastSeq`), event deduplication by `seq`, current over chips, and highlighted ball-by-ball commentary log.
-
-### Round 2 (M3–M7, G1–G2, PWA & Bonus Features)
-- **M3 Real-Time WebSockets (`/ws?matchId=:id&since=:seq`):** Raw `ws` WebSocket server with match-room isolation, race-free reconnection replay (`since` cursor + live buffer + gap recovery), and 50-client `< 1s` fan-out verified (`max 461ms`).
-- **M4 Predictions & Live Leaderboard:** Over outcome buckets (`0-5`, `6-10`, `11+`), server-side over-locking when the first ball of an over is bowled, idempotent `10 / 3 / 0` scoring, and live leaderboard updates.
-- **M5 Moderated Fan Chat:** Persistent match chat (`POST /api/matches/:id/chat`) with AI + conservative deterministic moderation (`HTTP 422` on abuse, never stored/broadcast) and 5-messages-per-10-seconds rate limiting (`HTTP 429`).
-- **M6 & G2 AI Features:** Provider-independent Gemini/Groq abstraction with deterministic fallbacks for async ball-by-ball commentary, PostgreSQL-grounded Ask the Match (`POST /api/matches/:id/ask`), and async AI innings summaries.
-- **G1 Redis Multi-Instance Scaling:** Redis Pub/Sub cross-instance broadcasting and distributed simulator leader lock (`docker-compose.yml` includes `redis:7-alpine`).
-- **M7 Frontend, PWA, Wicket Alerts & Voice:** Full Match Centre at `/matches/demo`, `/matches/[id]/analytics` (Manhattan, Worm, Run-rate, Wicket timeline, Boundaries), `/matches/[id]/players` (batting & bowling cards), `/matches/[id]/history`, `/profile`, `/admin` (with system diagnostics), `/leaderboard`, installable PWA (`manifest.webmanifest` + `sw.js` offline scorecard cache), browser wicket notifications, and Web Speech API voice input/output.
-
-## How the Cricket Scoring Engine & Simulator Work
-
-1. **Pure Scoring (`scoringEngine.ts`):**
-   - `totalRuns = runs + extras`, where `runs` is batter runs off the bat and `extras` is additional runs (wides, no-balls, byes, leg-byes).
-   - `isLegal` controls legal-ball counting: wides and no-balls do **not** increment `legalBalls`; byes, leg-byes, and legal deliveries increment `legalBalls` by `1`.
-   - Overs are stored as integer `legalBalls` and formatted via `Math.floor(legalBalls / 6)` and `legalBalls % 6` (never decimal arithmetic).
-   - Run rate is `(runs / legalBalls) * 6` (returns `0` when `legalBalls === 0`).
-2. **Always-Live Demo Simulator (`simulatorService.ts`):**
-   - Runs a single guarded loop per backend process (`matchId = 'demo'`, ~2500ms interval).
-   - Uses an awaited sequential `setTimeout` loop so slow DB calls never overlap ticks.
-   - When an innings reaches 20 overs (`120` legal balls) or `10` wickets, it marks the innings `COMPLETED` and starts Innings 2 with swapped teams. When Innings 2 finishes, it increments `currentCycle` on `Match` and starts a fresh Innings 1—never resetting `Ball.seq`.
-
-## Local Setup
+## Running Locally
 
 ### 1. Install Dependencies
 ```bash
@@ -58,115 +38,74 @@ npm install
 ```bash
 cp .env.example .env
 ```
+Fill in `DATABASE_URL` and `JWT_SECRET` (optional: `GEMINI_API_KEY` or `GROQ_API_KEY` for live LLM responses, `GOOGLE_CLIENT_ID` / `NEXT_PUBLIC_GOOGLE_CLIENT_ID` for Google Sign-In, `REDIS_URL` for Redis Pub/Sub).
 
-### 3. Start PostgreSQL
+### 3. Start PostgreSQL & Redis
 ```bash
 docker compose up -d
 ```
 
-### 4. Generate Prisma Client, Run Migrations, and Seed
+### 4. Apply Migrations & Seed
 ```bash
 npm run db:generate
 npm run db:migrate
 npm run db:seed
 ```
 
-### 5. Run Development Servers
+### 5. Start the App
 ```bash
 npm run dev
 ```
-- Frontend: `http://localhost:3000`
-- Live Demo Scoreboard: `http://localhost:3000/matches/demo`
-- Backend API: `http://localhost:4000`
+- **Web App:** http://localhost:3000
+- **Live Match Centre:** http://localhost:3000/matches/demo
+- **API:** http://localhost:4000
 
-### Inspecting Live Scorecard Data
-```bash
-# Live scorecard summary
-curl http://localhost:4000/api/matches/demo/scorecard
-
-# Ball-by-ball cursor polling (replace 0 with last seen seq)
-curl "http://localhost:4000/api/matches/demo/balls?since=0"
-```
-
-## Testing & Verification
+## Verification & Load Testing
 
 ```bash
-# Run all unit & integration tests (Vitest + Supertest)
-npm run test
+# Unit, integration, replay pagination, concurrency, and analytics tests
+npm test
 
-# TypeScript checks
+# Configurable WebSocket load test (50 / 100 / 500 clients)
+npm run test:load
+
+# TypeScript, ESLint, and production builds
 npm run typecheck
-
-# Frontend ESLint
 npm run lint
-
-# Production build (API + Web)
 npm run build
 ```
 
-## API Reference
+## Key API Endpoints
 
-| Method | Endpoint | Auth | Description |
+| Method | Endpoint | Auth | Purpose |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Public | Returns `{ "status": "ok" }` |
-| `POST` | `/api/auth/signup` | Public | Registers a `FAN` user and returns `{ token, user }` |
-| `POST` | `/api/auth/login` | Public | Authenticates user and returns `{ token, user }` |
-| `GET` | `/api/auth/me` | Bearer JWT | Returns the authenticated user's profile |
-| `GET` | `/api/matches` | Public | Lists available fixtures (including `demo`) |
-| `GET` | `/api/matches/:id` | Public | Fetches a single fixture by ID |
-| `GET` | `/api/matches/:id/scorecard` | Public | Returns live/persisted scorecard, crease batters, bowler, and current over |
-| `GET` | `/api/matches/:id/balls?since=:seq` | Public | Returns persisted deliveries with `seq > since` in ascending order |
-| `GET` | `/api/matches/:id/analytics` | Public | Returns Manhattan, Worm, Run-rate progression, Wickets, and Boundary stats |
-| `GET` | `/api/matches/:id/players` | Public | Returns batting & bowling performance cards from persisted balls |
-| `GET` | `/api/matches/:id/history` | Public | Returns past cycles, innings, and AI innings summaries |
-| `GET` | `/api/matches/:id/insights` | Public | Returns grounded tactical momentum & insights |
+| `GET` | `/api/health` | Public | Liveness check (`{ "status": "ok" }`) |
 | `GET` | `/api/ready` | Public | Readiness check for PostgreSQL & Redis |
-| `GET` | `/api/admin/diagnostics` | Admin JWT | Returns DB, Redis, WS client count, simulator, and AI provider diagnostics |
-| `POST` | `/api/matches` | Admin JWT | Creates a new fixture (`403` for `FAN`) |
-| `POST` | `/api/matches/:id/simulate` | Admin JWT | Executes one controlled simulation step (`401` unauthenticated, `403` for `FAN`) |
+| `POST` | `/api/auth/signup` | Public | Register a `fan` account |
+| `POST` | `/api/auth/login` | Public | Email/password login returning JWT |
+| `POST` | `/api/auth/google` | Public | Google ID token login |
+| `GET` | `/api/auth/me` | Bearer JWT | Authenticated user profile (`/me/stats` for prediction history) |
+| `GET` | `/api/matches` | Public | List fixtures (including `demo`) |
+| `GET` | `/api/matches/:id/scorecard` | Public | Live scorecard, crease batters, bowler, `latestSeq`, and recent balls |
+| `GET` | `/api/matches/:id/balls?since=:seq` | Public | Persisted deliveries with `seq > since` in ascending order |
+| `GET` | `/api/matches/:id/analytics` | Public | Manhattan, Worm, Run-rate progression, Wickets, and Boundary stats |
+| `GET` | `/api/matches/:id/players` | Public | Batting & bowling cards from persisted deliveries |
+| `GET` | `/api/matches/:id/history` | Public | Past cycles, innings, and AI summaries |
+| `GET` | `/api/matches/:id/insights` | Public | Grounded tactical momentum & insights |
+| `POST` | `/api/matches/:id/predictions` | Bearer JWT | Submit over run-bucket prediction (`0-5`, `6-10`, `11+`) |
+| `GET` | `/api/matches/:id/leaderboard` | Public | Match prediction standings |
+| `GET` / `POST` | `/api/matches/:id/chat` | Public / JWT | Read or post moderated fan chat (5 msg / 10s limit) |
+| `POST` | `/api/matches/:id/ask` | Public | Grounded match Q&A |
+| `POST` | `/api/matches/:id/simulate` | Admin JWT | Step a single delivery through the scoring engine |
+| `GET` | `/api/admin/diagnostics` | Admin JWT | DB, Redis, active WS clients, simulator, and AI diagnostics |
 
-### `GET /api/matches/:id/balls?since=:seq` Response Contract
+### Ball Event Contract (`/api/matches/:id/balls?since=:seq` & `/ws`)
+- `seq`: Monotonic integer unique per match (never resets across overs, innings, or demo cycles).
+- `over`: Zero-based over index (`0` = first over, `8` = ninth over).
+- `ball`: 1-based legal-ball position (`1`–`6`). Illegal deliveries (wides/no-balls) carry the next legal-ball position without incrementing `legalBalls`.
+- `runs`: Runs off the bat; `extras`: wides/no-balls/byes/leg-byes; `totalRuns`: `runs + extras`.
 
-```json
-{
-  "balls": [
-    {
-      "seq": 101,
-      "innings": 1,
-      "cycle": 1,
-      "over": 8,
-      "ball": 4,
-      "batter": "Player A",
-      "bowler": "Player B",
-      "runs": 4,
-      "extras": 0,
-      "extrasType": null,
-      "totalRuns": 4,
-      "isLegal": true,
-      "wicket": false,
-      "wicketType": null,
-      "dismissedBatter": null,
-      "createdAt": "2026-12-22T17:00:00.000Z",
-      "score": {
-        "runs": 76,
-        "wickets": 2,
-        "overs": "8.4",
-        "runRate": 9.12
-      }
-    }
-  ]
-}
-```
-
-- `seq`: Monotonically increasing delivery sequence number unique within a match (never resets across overs, innings, or demo cycles).
-- `over`: Zero-based completed over index (`0` = first over, `8` = ninth over).
-- `ball`: 1-based legal-ball position within the over (`1`–`6`). For illegal deliveries (wides/no-balls), `ball` indicates the next legal-ball position, so a wide followed by a legal ball share the same `ball` value with distinct `seq` values.
-- `runs`: Batter runs scored off the bat.
-- `extras`: Additional runs conceded (wides, no-balls, byes, leg-byes).
-- `totalRuns`: `runs + extras` added to the batting team's total.
-- `isLegal`: Controls whether the delivery increments `legalBalls` (`true` for dots, bat runs, byes, leg-byes, legal wickets; `false` for wides and no-balls).
-
-## Documentation
+## Further Reading
 
 - [System Architecture](docs/ARCHITECTURE.md)
 - [AI Usage & Grounding](docs/AI_USAGE.md)
