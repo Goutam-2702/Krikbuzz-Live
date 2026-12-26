@@ -71,3 +71,9 @@ When `REDIS_URL` is configured:
 - `RealtimeBus` publishes match, chat, leaderboard, and innings-summary events over `krikbuzz:match:<matchId>` so multiple backend instances fan out to their own WebSocket clients.
 - `DemoMatchSimulator` acquires/renews a distributed Redis leader lock (`lock:simulator:demo`) so only one backend instance generates deliveries for the demo match.
 - Chat rate limiting (`5 messages / 10s`) uses Redis `INCR` + `PEXPIRE` with an in-memory sliding-window fallback for single-instance runs.
+
+## 6. Cricket Analytics & Player Statistics (`analyticsService.ts`)
+
+All charts and player scorecards are computed deterministically from persisted `Ball` and `Innings` rows for the current cycle:
+- **Analytics (`GET /api/matches/:id/analytics`):** Over-by-over Manhattan bars (including extras & wickets), cumulative Worm progression, over/cumulative/required run-rate progression, wicket timeline, and boundary/dot-ball percentages.
+- **Player Performance (`GET /api/matches/:id/players`):** Batting cards exclude wides from `ballsFaced` while including legal deliveries and no-balls; bowling cards exclude byes and leg-byes from `runsConceded` and do not credit run-outs to the bowler.

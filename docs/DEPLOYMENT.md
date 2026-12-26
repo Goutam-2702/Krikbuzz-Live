@@ -1,5 +1,7 @@
 # Krikbuzz Live — Production Deployment Guide
 
+> **Deployment Status:** **PENDING EXTERNAL HOSTING** — All code, Dockerfiles (`Dockerfile.api`, `Dockerfile.web`), `railway.toml`, and migrations are ready, but public Railway (backend/PostgreSQL/Redis) and Vercel (frontend) URLs have not yet been provisioned.
+
 ## 1. Architecture & Hosting Requirements
 
 Because Krikbuzz Live runs a **persistent raw WebSocket server (`/ws`)** and an **autonomous background match simulator**, the backend (`apps/api`) **must** be deployed on a persistent Node.js / Docker host (Railway), **not** a stateless serverless function platform.
