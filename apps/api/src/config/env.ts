@@ -33,7 +33,7 @@ export const env = {
     | 'auto'
     | 'fallback',
   GEMINI_API_KEY: process.env.GEMINI_API_KEY?.trim() || undefined,
-  GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash',
+  GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash',
   GROQ_API_KEY: process.env.GROQ_API_KEY?.trim() || undefined,
   GROQ_MODEL: process.env.GROQ_MODEL?.trim() || 'llama-3.1-8b-instant',
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID?.trim() || undefined,

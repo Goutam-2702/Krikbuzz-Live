@@ -3,7 +3,7 @@
 ## 1. Provider Abstraction (`apps/api/src/services/aiProvider.ts`)
 
 Krikbuzz Live uses a provider-independent AI client supporting:
-- **Google Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-2.0-flash`)
+- **Google Gemini** (`GEMINI_API_KEY`, `GEMINI_MODEL`, default `gemini-2.5-flash`)
 - **Groq** (`GROQ_API_KEY`, `GROQ_MODEL`, default `llama-3.1-8b-instant`)
 - **Deterministic Fallback** (`AI_PROVIDER=fallback` or automatic fallback on missing credentials, HTTP errors, or timeouts)
 

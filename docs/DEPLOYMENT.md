@@ -32,7 +32,7 @@ Email/password signup & login work without Google credentials. To enable **Conti
 
 Without an API key, Krikbuzz Live runs its deterministic fallback commentary, grounded templates, and conservative moderation filter. To enable live LLM responses:
 
-- **Google Gemini:** Get a key from [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY=<key>` (`GEMINI_MODEL=gemini-2.0-flash`).
+- **Google Gemini:** Get a key from [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY=<key>` (`GEMINI_MODEL=gemini-2.5-flash`).
 - **Groq:** Get a key from [Groq Console](https://console.groq.com/) and set `GROQ_API_KEY=<key>` (`GROQ_MODEL=llama-3.1-8b-instant`).
 - Keep `AI_PROVIDER=auto` (or set `gemini` / `groq`). **Never** expose AI keys via `NEXT_PUBLIC_*`.
 
