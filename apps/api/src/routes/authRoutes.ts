@@ -7,6 +7,7 @@ const router = Router();
 
 router.post('/signup', validateBody(authController.signupSchema), authController.signup);
 router.post('/login', validateBody(authController.loginSchema), authController.login);
+router.post('/google', validateBody(authController.googleLoginSchema), authController.googleLogin);
 router.get('/me', authenticate, authController.me);
 
 export default router;

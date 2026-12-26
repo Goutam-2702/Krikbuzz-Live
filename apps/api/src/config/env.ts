@@ -36,5 +36,6 @@ export const env = {
   GEMINI_MODEL: process.env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash',
   GROQ_API_KEY: process.env.GROQ_API_KEY?.trim() || undefined,
   GROQ_MODEL: process.env.GROQ_MODEL?.trim() || 'llama-3.1-8b-instant',
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID?.trim() || undefined,
   SIMULATOR_DISABLED: process.env.SIMULATOR_DISABLED === 'true',
 };

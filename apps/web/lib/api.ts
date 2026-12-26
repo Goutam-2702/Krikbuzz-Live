@@ -265,6 +265,13 @@ export async function loginApi(payload: {
   });
 }
 
+export async function googleLoginApi(idToken: string): Promise<AuthResponse> {
+  return request<AuthResponse>('/api/auth/google', {
+    method: 'POST',
+    body: JSON.stringify({ idToken }),
+  });
+}
+
 export async function getMeApi(token: string): Promise<{ user: AuthUser }> {
   return request<{ user: AuthUser }>('/api/auth/me', {
     method: 'GET',

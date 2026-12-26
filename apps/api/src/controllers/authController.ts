@@ -21,6 +21,10 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required.'),
 });
 
+export const googleLoginSchema = z.object({
+  idToken: z.string().trim().min(10, 'Google ID token is required.'),
+});
+
 export async function signup(
   req: Request,
   res: Response,
@@ -41,6 +45,20 @@ export async function login(
 ): Promise<void> {
   try {
     const result = await authService.login(req.body);
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function googleLogin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { idToken } = req.body as z.infer<typeof googleLoginSchema>;
+    const result = await authService.loginWithGoogle(idToken);
     res.status(200).json(result);
   } catch (err) {
     next(err);

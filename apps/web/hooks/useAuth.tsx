@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { AuthUser, getMeApi, loginApi, signupApi } from '@/lib/api';
+import { AuthUser, getMeApi, googleLoginApi, loginApi, signupApi } from '@/lib/api';
 
 const TOKEN_STORAGE_KEY = 'krikbuzz_live_token';
 
@@ -10,6 +10,7 @@ interface AuthContextValue {
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
+  loginWithGoogle: (idToken: string) => Promise<AuthUser>;
   signup: (name: string, email: string, password: string) => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<void>;
@@ -69,6 +70,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return response.user;
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    const response = await googleLoginApi(idToken);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, response.token);
+    }
+    setToken(response.token);
+    setUser(response.user);
+    return response.user;
+  }, []);
+
   const signup = useCallback(async (name: string, email: string, password: string) => {
     const response = await signupApi({ name, email, password });
     if (typeof window !== 'undefined') {
@@ -90,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         token,
         isLoading,
         login,
+        loginWithGoogle,
         signup,
         logout,
         refreshUser,
