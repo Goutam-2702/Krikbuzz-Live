@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertCircle,
@@ -10,12 +10,17 @@ import {
   Radio,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLiveMatch } from '@/hooks/useLiveMatch';
 import { ApiError, type BallEvent, simulateDeliveryApi } from '@/lib/api';
+import { PredictionsPanel } from '@/components/PredictionsPanel';
+import { FanChatPanel } from '@/components/FanChatPanel';
+import { AskMatchPanel } from '@/components/AskMatchPanel';
+import { WicketNotificationToggle } from '@/components/WicketNotificationToggle';
 
 function getBallChipLabel(ball: BallEvent): string {
   if (ball.wicket) {
@@ -82,15 +87,45 @@ function formatDeliverySummary(ball: BallEvent): string {
 
 export function LiveScoreboard({ matchId }: { matchId: string }) {
   const { user, token } = useAuth();
+  const [wicketAlertsEnabled, setWicketAlertsEnabled] = useState(false);
+
+  const handleWicket = useCallback(
+    (ball: BallEvent) => {
+      if (
+        !wicketAlertsEnabled ||
+        typeof window === 'undefined' ||
+        !('Notification' in window) ||
+        Notification.permission !== 'granted'
+      ) {
+        return;
+      }
+      try {
+        new Notification('WICKET! Krikbuzz Live', {
+          body: `${ball.bowler} dismissed ${ball.batter} (${ball.score.runs}/${ball.score.wickets}, ${ball.score.overs} ov)`,
+          tag: `wicket-${matchId}-${ball.seq}`,
+        });
+      } catch {
+        // Ignore notification errors cleanly
+      }
+    },
+    [wicketAlertsEnabled, matchId]
+  );
+
   const {
     scorecard,
     balls,
+    commentaryBySeq,
+    chatMessages,
+    leaderboard,
+    summaries,
     isLoading,
+    isOfflineCached,
     error,
     connectionStatus,
     lastUpdated,
     refresh,
-  } = useLiveMatch(matchId);
+    appendChatMessage,
+  } = useLiveMatch(matchId, { onWicket: handleWicket });
 
   const [simulating, setSimulating] = useState(false);
   const [simFeedback, setSimFeedback] = useState<string | null>(null);
@@ -104,7 +139,6 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
       setSimFeedback(
         `Simulated seq #${res.ball.seq} (${res.ball.over}.${res.ball.ball})`
       );
-      await refresh();
     } catch (err) {
       setSimFeedback(
         err instanceof ApiError ? err.message : 'Simulation step failed.'
@@ -116,10 +150,11 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
 
   if (isLoading && !scorecard) {
     return (
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 py-12 space-y-4">
+        <div className="h-44 rounded-[12px] border border-[#E2E6DF] bg-white animate-pulse" />
         <div className="flex items-center gap-2.5 text-sm text-[#66736A]">
           <Loader2 className="h-4 w-4 animate-spin text-[#176B45]" />
-          Connecting to live match telemetry...
+          Connecting to live WebSocket match stream...
         </div>
       </div>
     );
@@ -155,7 +190,7 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
 
   return (
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-8 space-y-6">
-      {/* Top breadcrumb + connection status */}
+      {/* Top breadcrumb + connection status + wicket alerts */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/match-centre"
@@ -165,11 +200,17 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
           Match Centre
         </Link>
 
-        <div className="flex items-center gap-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <WicketNotificationToggle
+            enabled={wicketAlertsEnabled}
+            onToggle={setWicketAlertsEnabled}
+          />
           <span
             className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 font-medium ${
               connectionStatus === 'connected'
                 ? 'border-[#176B45]/30 bg-white text-[#176B45]'
+                : connectionStatus === 'offline'
+                ? 'border-[#E5484D]/40 bg-[#E5484D]/10 text-[#E5484D]'
                 : 'border-[#E5A33B]/50 bg-[#E5A33B]/10 text-[#17241D]'
             }`}
           >
@@ -179,7 +220,9 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
               <WifiOff className="h-3.5 w-3.5" />
             )}
             {connectionStatus === 'connected'
-              ? 'Live Polling Active'
+              ? 'Live WebSocket'
+              : connectionStatus === 'offline'
+              ? 'Offline (Cached)'
               : connectionStatus === 'reconnecting'
               ? 'Reconnecting...'
               : 'Connection Issue'}
@@ -201,7 +244,19 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
         </div>
       </div>
 
-      {error && (
+      {isOfflineCached && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-[8px] border border-[#E5484D]/40 bg-[#E5484D]/10 px-4 py-2.5 text-xs text-[#17241D]"
+        >
+          <span>
+            <strong>Offline Mode:</strong> Showing last cached scorecard from{' '}
+            {lastUpdated ? lastUpdated.toLocaleString() : 'earlier'}. Live updates will resume automatically on reconnection.
+          </span>
+        </div>
+      )}
+
+      {error && !isOfflineCached && (
         <div
           role="alert"
           className="flex items-center gap-2 rounded-[8px] border border-[#E5A33B]/60 bg-[#E5A33B]/10 px-4 py-2.5 text-xs text-[#17241D]"
@@ -213,7 +268,6 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
 
       {/* Main Broadcast Scoreboard Card */}
       <section className="rounded-[12px] border border-[#E2E6DF] bg-white shadow-card overflow-hidden">
-        {/* Deep Forest Broadcast Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 bg-[#17241D] px-5 py-3 text-white">
           <div className="flex items-center gap-2.5 min-w-0">
             <Radio className="h-4 w-4 shrink-0 text-[#E5A33B]" />
@@ -229,7 +283,7 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
             )}
             <span className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E5484D] text-white">
               <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
-              {scorecard.status}
+              {isOfflineCached ? 'CACHED' : scorecard.status}
             </span>
             <span className="rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-white/10 text-white score-tabular">
               Cycle {scorecard.currentCycle} · Inn {scorecard.currentInnings}/2
@@ -237,7 +291,6 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
           </div>
         </div>
 
-        {/* Scoreline Grid */}
         <div className="grid gap-6 p-5 sm:grid-cols-12 sm:items-center border-b border-[#E2E6DF]">
           <div className="sm:col-span-7 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#66736A]">
@@ -258,9 +311,15 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
             </div>
             {previousInnings && (
               <p className="text-xs text-[#66736A] score-tabular">
-                1st Innings: <strong className="text-[#202820]">{previousInnings.battingTeam}</strong>{' '}
-                {previousInnings.runs}/{previousInnings.wickets} ({previousInnings.overs} ov) · Target{' '}
-                <strong className="text-[#176B45]">{previousInnings.runs + 1}</strong>
+                1st Innings:{' '}
+                <strong className="text-[#202820]">
+                  {previousInnings.battingTeam}
+                </strong>{' '}
+                {previousInnings.runs}/{previousInnings.wickets} (
+                {previousInnings.overs} ov) · Target{' '}
+                <strong className="text-[#176B45]">
+                  {previousInnings.runs + 1}
+                </strong>
               </p>
             )}
           </div>
@@ -293,7 +352,6 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
           </div>
         </div>
 
-        {/* Crease & Bowler Strip */}
         <div className="grid gap-4 px-5 py-3.5 sm:grid-cols-3 bg-[#F5F5EF]/50 border-b border-[#E2E6DF] text-sm">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#66736A]">
@@ -321,14 +379,15 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
           </div>
         </div>
 
-        {/* Current Over Strip */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 bg-white">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#66736A] mr-1">
               This Over:
             </span>
             {scorecard.currentOver.length === 0 ? (
-              <span className="text-xs text-[#66736A]">Awaiting first delivery...</span>
+              <span className="text-xs text-[#66736A]">
+                Awaiting first delivery...
+              </span>
             ) : (
               scorecard.currentOver.map((b) => (
                 <span
@@ -368,15 +427,87 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
         </div>
       </section>
 
-      {/* Ball-by-Ball Timeline */}
+      {/* Ask the Match AI + Moderated Fan Chat */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-6">
+          <AskMatchPanel matchId={matchId} />
+        </div>
+        <div className="lg:col-span-6">
+          <FanChatPanel
+            matchId={matchId}
+            messages={chatMessages}
+            onMessagePosted={appendChatMessage}
+          />
+        </div>
+      </div>
+
+      {/* Over Predictions + Live Leaderboard */}
+      <PredictionsPanel
+        matchId={matchId}
+        currentInnings={scorecard.currentInnings}
+        legalBalls={scorecard.legalBalls}
+        leaderboard={leaderboard}
+      />
+
+      {/* Completed Innings Summaries */}
+      {summaries.length > 0 && (
+        <section className="rounded-[12px] border border-[#E2E6DF] bg-white p-5 shadow-subtle space-y-4">
+          <div className="flex items-center gap-2 border-b border-[#E2E6DF] pb-3">
+            <Sparkles className="h-4 w-4 text-[#176B45]" />
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#17241D]">
+              Innings Summaries
+            </h2>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {summaries.slice(0, 2).map((s) => (
+              <div
+                key={s.id}
+                className="rounded-[10px] border border-[#E2E6DF] bg-[#F5F5EF]/60 p-4 space-y-2 text-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#17241D]">
+                    {s.battingTeam} vs {s.bowlingTeam}
+                  </span>
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase bg-white border border-[#E2E6DF] text-[#66736A]">
+                    {s.source}
+                  </span>
+                </div>
+                <p className="text-[#202820] leading-relaxed">{s.summaryText}</p>
+                {s.battingHighlights.length > 0 && (
+                  <div>
+                    <p className="font-semibold text-[#176B45]">Batting:</p>
+                    <ul className="list-disc pl-4 text-[#66736A]">
+                      {s.battingHighlights.map((h) => (
+                        <li key={h}>{h}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {s.bowlingHighlights.length > 0 && (
+                  <div>
+                    <p className="font-semibold text-[#176B45]">Bowling:</p>
+                    <ul className="list-disc pl-4 text-[#66736A]">
+                      {s.bowlingHighlights.map((h) => (
+                        <li key={h}>{h}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Ball-by-Ball Commentary Log */}
       <section className="rounded-[12px] border border-[#E2E6DF] bg-white shadow-subtle overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[#E2E6DF] px-5 py-3.5 bg-[#F5F5EF]/60">
+        <div className="flex items-center justify-between border-b border-[#E2E6DF] px-5 py-3.5 bg-[#EEF1EB]">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#17241D]">
               Ball-by-Ball Commentary Log
             </h2>
             <p className="text-xs text-[#66736A]">
-              Persistent deliveries ordered newest first · Deduplicated by match sequence
+              Real-time WebSocket stream with AI/deterministic commentary · Deduplicated by sequence
             </p>
           </div>
           <span className="rounded-[6px] border border-[#E2E6DF] bg-white px-2.5 py-1 text-xs font-semibold text-[#202820] score-tabular">
@@ -386,60 +517,64 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
 
         {balls.length === 0 ? (
           <div className="p-8 text-center text-sm text-[#66736A]">
-            No deliveries recorded yet. The live simulator will record the next ball shortly.
+            No deliveries recorded yet. The live simulator will emit the next ball shortly.
           </div>
         ) : (
           <ul className="divide-y divide-[#E2E6DF]">
-            {balls.map((b) => (
-              <li
-                key={b.seq}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-[#F5F5EF]/40 transition-colors"
-              >
-                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                  <span
-                    className={`inline-flex h-8 min-w-[40px] shrink-0 items-center justify-center rounded-[6px] border px-2 text-xs score-tabular ${getBallChipStyle(
-                      b
-                    )}`}
-                  >
-                    {getBallChipLabel(b)}
-                  </span>
+            {balls.map((b) => {
+              const comm = commentaryBySeq[b.seq];
+              return (
+                <li
+                  key={b.seq}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3 hover:bg-[#F5F5EF]/40 transition-colors"
+                >
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    <span
+                      className={`inline-flex h-8 min-w-[40px] shrink-0 items-center justify-center rounded-[6px] border px-2 text-xs score-tabular ${getBallChipStyle(
+                        b
+                      )}`}
+                    >
+                      {getBallChipLabel(b)}
+                    </span>
 
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                      <span className="font-bold text-[#17241D] score-tabular">
-                        {b.over}.{b.ball}
-                      </span>
-                      <span className="text-[#66736A]">·</span>
-                      <span className="font-semibold text-[#202820]">
-                        {b.bowler} to {b.batter}
-                      </span>
-                      {!b.isLegal && (
-                        <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E5A33B]/20 text-[#17241D]">
-                          {b.extrasType === 'WIDE' ? 'Wide' : 'No-Ball'}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                        <span className="font-bold text-[#17241D] score-tabular">
+                          {b.over}.{b.ball}
                         </span>
-                      )}
-                      {b.wicket && (
-                        <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E5484D] text-white">
-                          Wicket
+                        <span className="text-[#66736A]">·</span>
+                        <span className="font-semibold text-[#202820]">
+                          {b.bowler} to {b.batter}
                         </span>
-                      )}
+                        {!b.isLegal && (
+                          <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E5A33B]/20 text-[#17241D]">
+                            {b.extrasType === 'WIDE' ? 'Wide' : 'No-Ball'}
+                          </span>
+                        )}
+                        {b.wicket && (
+                          <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#E5484D] text-white">
+                            Wicket
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#202820] mt-0.5">
+                        {comm ? comm.text : formatDeliverySummary(b)}
+                      </p>
+                      <p className="text-[11px] text-[#66736A] mt-0.5 score-tabular">
+                        Score after ball: {b.score.runs}/{b.score.wickets} (
+                        {b.score.overs} ov)
+                      </p>
                     </div>
-                    <p className="text-xs text-[#66736A] mt-0.5">
-                      {formatDeliverySummary(b)} · Score after ball:{' '}
-                      <span className="font-semibold text-[#202820] score-tabular">
-                        {b.score.runs}/{b.score.wickets} ({b.score.overs} ov)
-                      </span>
-                    </p>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-3 text-xs text-[#66736A] shrink-0 score-tabular pl-[54px] sm:pl-0">
-                  <span>Seq #{b.seq}</span>
-                  <span>·</span>
-                  <span>{new Date(b.createdAt).toLocaleTimeString()}</span>
-                </div>
-              </li>
-            ))}
+                  <div className="flex items-center gap-3 text-xs text-[#66736A] shrink-0 score-tabular pl-[54px] sm:pl-0">
+                    <span>Seq #{b.seq}</span>
+                    <span>·</span>
+                    <span>{new Date(b.createdAt).toLocaleTimeString()}</span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

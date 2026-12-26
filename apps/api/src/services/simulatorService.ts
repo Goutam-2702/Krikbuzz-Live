@@ -2,6 +2,7 @@ import { MatchStatus, PrismaClient } from '@prisma/client';
 import { prisma as defaultPrisma } from '../config/prisma';
 import { generateRealisticDelivery, RandomFn } from './deliveryGenerator';
 import { processDelivery, ProcessDeliveryResult } from './matchScoringService';
+import { realtimeBus } from './realtimeBus';
 
 export interface SimulatorScheduler {
   setTimeout: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -94,6 +95,7 @@ export class DemoMatchSimulator {
     if (this.inFlightTick) {
       await this.inFlightTick.catch(() => undefined);
     }
+    await realtimeBus.releaseLeaderLock(`lock:simulator:${this.matchId}`);
     this.logger.info('Demo match simulator stopped', { matchId: this.matchId });
   }
 
@@ -108,6 +110,13 @@ export class DemoMatchSimulator {
 
     const execution = (async (): Promise<ProcessDeliveryResult | null> => {
       try {
+        const isLeader = await realtimeBus.acquireOrRenewLeaderLock(
+          `lock:simulator:${this.matchId}`,
+          8000
+        );
+        if (!isLeader) {
+          return null;
+        }
         await this.ensureDemoMatchExists();
         const delivery = generateRealisticDelivery(this.rng);
         const result = await processDelivery(this.matchId, delivery, {

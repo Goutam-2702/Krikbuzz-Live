@@ -1,6 +1,13 @@
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000';
 
+export function getWsBaseUrl(): string {
+  if (API_BASE_URL.startsWith('https://')) {
+    return API_BASE_URL.replace(/^https:\/\//, 'wss://');
+  }
+  return API_BASE_URL.replace(/^http:\/\//, 'ws://');
+}
+
 export type UserRole = 'fan' | 'admin';
 
 export interface AuthUser {
@@ -97,6 +104,64 @@ export interface ScorecardData {
   inningsHistory: InningsHistoryItem[];
 }
 
+export interface CommentaryItem {
+  id: string;
+  matchId: string;
+  ballId: string;
+  seq: number;
+  text: string;
+  source: string;
+  createdAt: string;
+}
+
+export type PredictionBucket = '0-5' | '6-10' | '11+';
+
+export interface PredictionItem {
+  id: string;
+  matchId: string;
+  userId: string;
+  cycle: number;
+  inningsNumber: number;
+  over: number;
+  bucket: PredictionBucket;
+  pointsAwarded: number | null;
+  isCorrect: boolean | null;
+  scoredAt: string | null;
+  createdAt: string;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  userId: string;
+  name: string;
+  totalPoints: number;
+  correctPredictions: number;
+  predictionsMade: number;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  matchId: string;
+  userId: string;
+  userName: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface InningsSummaryItem {
+  id: string;
+  cycle?: number;
+  inningsNumber?: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  summaryText: string;
+  battingHighlights: string[];
+  bowlingHighlights: string[];
+  keyOvers: Array<{ over: number; runs: number; wickets: number }>;
+  source: string;
+  createdAt: string;
+}
+
 export interface FieldValidationError {
   field: string;
   message: string;
@@ -139,7 +204,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     });
   } catch {
     throw new ApiError(
-      'Unable to reach the Krikbuzz Live API server. Please ensure the backend is running on port 4000.',
+      'Unable to reach the Krikbuzz Live API server.',
       0,
       'BACKEND_UNAVAILABLE',
       undefined,
@@ -203,9 +268,7 @@ export async function loginApi(payload: {
 export async function getMeApi(token: string): Promise<{ user: AuthUser }> {
   return request<{ user: AuthUser }>('/api/auth/me', {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { Authorization: `Bearer ${token}` },
   });
 }
 
@@ -234,10 +297,101 @@ export async function getMatchBallsApi(
 ): Promise<{ balls: BallEvent[] }> {
   return request<{ balls: BallEvent[] }>(
     `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`,
+    { method: 'GET', cache: 'no-store', signal }
+  );
+}
+
+export async function getMatchCommentaryApi(
+  matchId: string,
+  since = 0,
+  signal?: AbortSignal
+): Promise<{ commentary: CommentaryItem[] }> {
+  return request<{ commentary: CommentaryItem[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/commentary?since=${since}`,
+    { method: 'GET', cache: 'no-store', signal }
+  );
+}
+
+export async function getMatchSummariesApi(
+  matchId: string
+): Promise<{ summaries: InningsSummaryItem[] }> {
+  return request<{ summaries: InningsSummaryItem[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/summaries`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function submitPredictionApi(
+  token: string,
+  matchId: string,
+  payload: { innings: number; over: number; bucket: PredictionBucket }
+): Promise<{ prediction: PredictionItem }> {
+  return request<{ prediction: PredictionItem }>(
+    `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function getMyPredictionsApi(
+  token: string,
+  matchId: string
+): Promise<{ predictions: PredictionItem[] }> {
+  return request<{ predictions: PredictionItem[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/predictions`,
     {
       method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
-      signal,
+    }
+  );
+}
+
+export async function getLeaderboardApi(
+  matchId: string
+): Promise<{ leaderboard: LeaderboardRow[] }> {
+  return request<{ leaderboard: LeaderboardRow[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function getChatMessagesApi(
+  matchId: string
+): Promise<{ messages: ChatMessageItem[] }> {
+  return request<{ messages: ChatMessageItem[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/chat`,
+    { method: 'GET', cache: 'no-store' }
+  );
+}
+
+export async function postChatMessageApi(
+  token: string,
+  matchId: string,
+  text: string
+): Promise<{ message: ChatMessageItem }> {
+  return request<{ message: ChatMessageItem }>(
+    `/api/matches/${encodeURIComponent(matchId)}/chat`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ text }),
+    }
+  );
+}
+
+export async function askMatchApi(
+  matchId: string,
+  question: string
+): Promise<{ answer: string; intent?: string }> {
+  return request<{ answer: string; intent?: string }>(
+    `/api/matches/${encodeURIComponent(matchId)}/ask`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ question }),
     }
   );
 }
@@ -250,9 +404,7 @@ export async function simulateDeliveryApi(
     `/api/matches/${encodeURIComponent(matchId)}/simulate`,
     {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
+      headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify({}),
     }
   );
@@ -269,9 +421,7 @@ export async function createMatchApi(
 ): Promise<{ match: MatchItem }> {
   return request<{ match: MatchItem }>('/api/matches', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
+    headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });
 }

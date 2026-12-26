@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth';
 
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
+  { href: '/matches/demo', label: 'Live Match' },
   { href: '/match-centre', label: 'Match Centre' },
   { href: '/leaderboard', label: 'Leaderboard' },
   { href: '/about', label: 'About' },
@@ -49,7 +50,10 @@ export function Navbar() {
             <div className="h-8 w-28 rounded-[8px] bg-pitch-muted animate-pulse" />
           ) : user ? (
             <div className="flex items-center gap-2.5">
-              <div className="inline-flex items-center gap-2 rounded-[8px] border border-pitch-border bg-pitch-muted/60 px-3 py-1.5 text-xs font-medium text-pitch-text">
+              <Link
+                href="/profile"
+                className="inline-flex items-center gap-2 rounded-[8px] border border-pitch-border bg-pitch-muted/60 px-3 py-1.5 text-xs font-medium text-pitch-text hover:bg-pitch-muted transition-colors"
+              >
                 {user.role === 'admin' ? (
                   <ShieldCheck className="h-3.5 w-3.5 text-pitch-green" />
                 ) : (
@@ -59,7 +63,7 @@ export function Navbar() {
                 <span className="rounded bg-pitch-surface px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-pitch-green border border-pitch-border">
                   {user.role}
                 </span>
-              </div>
+              </Link>
               <button
                 type="button"
                 onClick={logout}

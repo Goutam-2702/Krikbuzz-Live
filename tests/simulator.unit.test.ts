@@ -104,7 +104,9 @@ describe('Demo Match Simulator (Unit Tests with Fake Timers)', () => {
     const t1 = simulator.tick();
     const t2 = simulator.tick();
 
-    // Flush microtasks for ensureDemoMatchExists
+    // Flush microtasks for acquireOrRenewLeaderLock + ensureDemoMatchExists
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
 

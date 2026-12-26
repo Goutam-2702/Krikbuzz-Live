@@ -4,36 +4,98 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   type BallEvent,
+  type ChatMessageItem,
+  type CommentaryItem,
+  getChatMessagesApi,
+  getLeaderboardApi,
   getMatchBallsApi,
+  getMatchCommentaryApi,
   getMatchScorecardApi,
+  getMatchSummariesApi,
+  getWsBaseUrl,
+  type InningsSummaryItem,
+  type LeaderboardRow,
   type ScorecardData,
 } from '@/lib/api';
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'error';
+export type ConnectionStatus =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'offline'
+  | 'error';
+
+export interface UseLiveMatchOptions {
+  onWicket?: (ball: BallEvent) => void;
+}
 
 export interface UseLiveMatchResult {
   scorecard: ScorecardData | null;
   balls: BallEvent[];
+  commentaryBySeq: Record<number, CommentaryItem>;
+  chatMessages: ChatMessageItem[];
+  leaderboard: LeaderboardRow[];
+  summaries: InningsSummaryItem[];
   isLoading: boolean;
+  isOfflineCached: boolean;
   error: string | null;
   connectionStatus: ConnectionStatus;
   lastUpdated: Date | null;
   refresh: () => Promise<void>;
+  appendChatMessage: (msg: ChatMessageItem) => void;
 }
 
-const POLL_INTERVAL_MS = 2500;
-const MAX_TIMELINE_BALLS = 120;
+const MAX_TIMELINE_BALLS = 150;
+const CACHE_KEY_PREFIX = 'krikbuzz_offline_scorecard_';
 
-/**
- * Reusable live-match data hook.
- * Day 2 uses cursor-based REST polling (?since=lastSeq) and deduplicates by seq.
- * Day 3 can replace the polling transport inside this hook with WebSockets
- * without changing any UI components.
- */
-export function useLiveMatch(matchId: string): UseLiveMatchResult {
+function saveOfflineScorecard(matchId: string, scorecard: ScorecardData): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      `${CACHE_KEY_PREFIX}${matchId}`,
+      JSON.stringify({
+        scorecard,
+        cachedAt: new Date().toISOString(),
+      })
+    );
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+function readOfflineScorecard(
+  matchId: string
+): { scorecard: ScorecardData; cachedAt: Date } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`${CACHE_KEY_PREFIX}${matchId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      scorecard?: ScorecardData;
+      cachedAt?: string;
+    };
+    if (!parsed.scorecard) return null;
+    return {
+      scorecard: parsed.scorecard,
+      cachedAt: parsed.cachedAt ? new Date(parsed.cachedAt) : new Date(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function useLiveMatch(
+  matchId: string,
+  options: UseLiveMatchOptions = {}
+): UseLiveMatchResult {
   const [scorecard, setScorecard] = useState<ScorecardData | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
+  const [commentaryBySeq, setCommentaryBySeq] = useState<Record<number, CommentaryItem>>({});
+  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>([]);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
+  const [summaries, setSummaries] = useState<InningsSummaryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isOfflineCached, setIsOfflineCached] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>('connecting');
@@ -41,61 +103,119 @@ export function useLiveMatch(matchId: string): UseLiveMatchResult {
 
   const lastSeqRef = useRef<number>(0);
   const seenSeqsRef = useRef<Set<number>>(new Set());
-  const inFlightRef = useRef<boolean>(false);
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
+  const notifiedWicketSeqsRef = useRef<Set<number>>(new Set());
+  const onWicketRef = useRef(options.onWicket);
+  onWicketRef.current = options.onWicket;
 
-  const fetchUpdate = useCallback(
+  const applyBallEvents = useCallback(
+    (incoming: BallEvent[], triggerNotifications: boolean) => {
+      const fresh: BallEvent[] = [];
+      for (const b of incoming) {
+        if (b.seq <= lastSeqRef.current || seenSeqsRef.current.has(b.seq)) {
+          continue;
+        }
+        seenSeqsRef.current.add(b.seq);
+        fresh.push(b);
+        if (b.seq > lastSeqRef.current) {
+          lastSeqRef.current = b.seq;
+        }
+
+        if (
+          triggerNotifications &&
+          b.wicket &&
+          !notifiedWicketSeqsRef.current.has(b.seq)
+        ) {
+          notifiedWicketSeqsRef.current.add(b.seq);
+          onWicketRef.current?.(b);
+        }
+      }
+
+      if (fresh.length > 0) {
+        setBalls((prev) =>
+          [...fresh.sort((a, b) => b.seq - a.seq), ...prev].slice(
+            0,
+            MAX_TIMELINE_BALLS
+          )
+        );
+      }
+    },
+    []
+  );
+
+  const appendChatMessage = useCallback((msg: ChatMessageItem) => {
+    if (seenChatIdsRef.current.has(msg.id)) return;
+    seenChatIdsRef.current.add(msg.id);
+    setChatMessages((prev) => [...prev.slice(-99), msg]);
+  }, []);
+
+  const loadSnapshot = useCallback(
     async (signal?: AbortSignal) => {
-      if (inFlightRef.current) return;
-      inFlightRef.current = true;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cached = readOfflineScorecard(matchId);
+        if (cached) {
+          setScorecard(cached.scorecard);
+          setLastUpdated(cached.cachedAt);
+          setIsOfflineCached(true);
+        }
+        setConnectionStatus('offline');
+        setIsLoading(false);
+        return;
+      }
 
       try {
-        const [nextScorecard, ballsRes] = await Promise.all([
+        const [sc, commRes, chatRes, lbRes, sumRes] = await Promise.all([
           getMatchScorecardApi(matchId, signal),
-          getMatchBallsApi(matchId, lastSeqRef.current, signal),
+          getMatchCommentaryApi(matchId, 0, signal),
+          getChatMessagesApi(matchId),
+          getLeaderboardApi(matchId),
+          getMatchSummariesApi(matchId),
         ]);
 
         if (signal?.aborted) return;
 
-        setScorecard(nextScorecard);
+        setScorecard(sc);
+        saveOfflineScorecard(matchId, sc);
+        setIsOfflineCached(false);
+        setLastUpdated(new Date());
 
-        if (ballsRes.balls.length > 0) {
-          const fresh: BallEvent[] = [];
-          for (const b of ballsRes.balls) {
-            if (!seenSeqsRef.current.has(b.seq)) {
-              seenSeqsRef.current.add(b.seq);
-              fresh.push(b);
-              if (b.seq > lastSeqRef.current) {
-                lastSeqRef.current = b.seq;
-              }
+        if (commRes.commentary.length > 0) {
+          setCommentaryBySeq((prev) => {
+            const next = { ...prev };
+            for (const c of commRes.commentary) {
+              next[c.seq] = c;
             }
-          }
-
-          if (fresh.length > 0) {
-            setBalls((prev) => {
-              const merged = [...fresh.reverse(), ...prev];
-              return merged.slice(0, MAX_TIMELINE_BALLS);
-            });
-          }
+            return next;
+          });
         }
 
+        for (const m of chatRes.messages) {
+          seenChatIdsRef.current.add(m.id);
+        }
+        setChatMessages(chatRes.messages);
+        setLeaderboard(lbRes.leaderboard);
+        setSummaries(sumRes.summaries);
         setError(null);
-        setConnectionStatus('connected');
-        setLastUpdated(new Date());
       } catch (err) {
         if (signal?.aborted) return;
-        const message =
-          err instanceof ApiError
-            ? err.message
-            : 'Failed to synchronize live match telemetry.';
-        setError(message);
-        setConnectionStatus((prev) =>
-          prev === 'connected' ? 'reconnecting' : 'error'
-        );
+        const cached = readOfflineScorecard(matchId);
+        if (cached) {
+          setScorecard(cached.scorecard);
+          setLastUpdated(cached.cachedAt);
+          setIsOfflineCached(true);
+          setConnectionStatus('offline');
+        } else {
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : 'Unable to load match telemetry.'
+          );
+          setConnectionStatus('error');
+        }
       } finally {
         if (!signal?.aborted) {
           setIsLoading(false);
         }
-        inFlightRef.current = false;
       }
     },
     [matchId]
@@ -104,35 +224,190 @@ export function useLiveMatch(matchId: string): UseLiveMatchResult {
   useEffect(() => {
     lastSeqRef.current = 0;
     seenSeqsRef.current = new Set();
+    seenChatIdsRef.current = new Set();
     setBalls([]);
+    setCommentaryBySeq({});
     setScorecard(null);
     setIsLoading(true);
     setConnectionStatus('connecting');
 
     const controller = new AbortController();
-    void fetchUpdate(controller.signal);
+    let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let retryAttempt = 0;
+    let unmounted = false;
 
-    const intervalId = setInterval(() => {
-      void fetchUpdate(controller.signal);
-    }, POLL_INTERVAL_MS);
+    const connectWebSocket = () => {
+      if (unmounted) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setConnectionStatus('offline');
+        return;
+      }
+
+      const wsUrl = `${getWsBaseUrl()}/ws?matchId=${encodeURIComponent(
+        matchId
+      )}&since=${lastSeqRef.current}`;
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        setConnectionStatus('error');
+        return;
+      }
+
+      ws.onopen = () => {
+        if (unmounted) return;
+        retryAttempt = 0;
+        setConnectionStatus('connected');
+        setIsOfflineCached(false);
+        setError(null);
+      };
+
+      ws.onmessage = async (event) => {
+        if (unmounted) return;
+        try {
+          const payload = JSON.parse(String(event.data)) as
+            | ({ type: 'ball' } & BallEvent)
+            | {
+                type: 'commentary';
+                matchId: string;
+                ballId: string;
+                seq: number;
+                text: string;
+                source: string;
+                createdAt: string;
+              }
+            | { type: 'chat'; message: ChatMessageItem }
+            | { type: 'leaderboard'; leaderboard: LeaderboardRow[] }
+            | { type: 'innings_summary'; summary: InningsSummaryItem };
+
+          if (payload.type === 'ball') {
+            if (payload.seq > lastSeqRef.current + 1 && lastSeqRef.current > 0) {
+              // Gap recovery from PostgreSQL
+              try {
+                const missing = await getMatchBallsApi(
+                  matchId,
+                  lastSeqRef.current
+                );
+                applyBallEvents(missing.balls, false);
+              } catch {
+                // Ignore transient recovery failure
+              }
+            }
+
+            applyBallEvents([payload], true);
+            setLastUpdated(new Date());
+            setIsOfflineCached(false);
+
+            // Refresh scorecard to stay in sync with striker/bowler/innings transitions
+            void getMatchScorecardApi(matchId)
+              .then((sc) => {
+                if (!unmounted) {
+                  setScorecard(sc);
+                  saveOfflineScorecard(matchId, sc);
+                }
+              })
+              .catch(() => undefined);
+          } else if (payload.type === 'commentary') {
+            setCommentaryBySeq((prev) => ({
+              ...prev,
+              [payload.seq]: {
+                id: payload.ballId,
+                matchId: payload.matchId,
+                ballId: payload.ballId,
+                seq: payload.seq,
+                text: payload.text,
+                source: payload.source,
+                createdAt: payload.createdAt,
+              },
+            }));
+          } else if (payload.type === 'chat') {
+            appendChatMessage(payload.message);
+          } else if (payload.type === 'leaderboard') {
+            setLeaderboard(payload.leaderboard);
+          } else if (payload.type === 'innings_summary') {
+            setSummaries((prev) => [payload.summary, ...prev.slice(0, 5)]);
+          }
+        } catch {
+          // Ignore malformed frame
+        }
+      };
+
+      ws.onclose = () => {
+        if (unmounted) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          setConnectionStatus('offline');
+          return;
+        }
+        setConnectionStatus('reconnecting');
+        const delay = Math.min(8000, 1000 * 2 ** retryAttempt);
+        retryAttempt += 1;
+        reconnectTimer = setTimeout(connectWebSocket, delay);
+      };
+
+      ws.onerror = () => {
+        ws?.close();
+      };
+    };
+
+    const handleOnline = () => {
+      if (unmounted) return;
+      setIsOfflineCached(false);
+      setConnectionStatus('reconnecting');
+      void loadSnapshot(controller.signal);
+      if (!ws || ws.readyState === WebSocket.CLOSED) {
+        connectWebSocket();
+      }
+    };
+
+    const handleOffline = () => {
+      if (unmounted) return;
+      const cached = readOfflineScorecard(matchId);
+      if (cached) {
+        setScorecard(cached.scorecard);
+        setLastUpdated(cached.cachedAt);
+        setIsOfflineCached(true);
+      }
+      setConnectionStatus('offline');
+      ws?.close();
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    void loadSnapshot(controller.signal).then(() => {
+      if (!unmounted) {
+        connectWebSocket();
+      }
+    });
 
     return () => {
+      unmounted = true;
       controller.abort();
-      clearInterval(intervalId);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      ws?.close();
     };
-  }, [fetchUpdate]);
+  }, [matchId, loadSnapshot, applyBallEvents, appendChatMessage]);
 
   const refresh = useCallback(async () => {
-    await fetchUpdate();
-  }, [fetchUpdate]);
+    await loadSnapshot();
+  }, [loadSnapshot]);
 
   return {
     scorecard,
     balls,
+    commentaryBySeq,
+    chatMessages,
+    leaderboard,
+    summaries,
     isLoading,
+    isOfflineCached,
     error,
     connectionStatus,
     lastUpdated,
     refresh,
+    appendChatMessage,
   };
 }

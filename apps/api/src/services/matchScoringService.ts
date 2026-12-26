@@ -23,6 +23,10 @@ import {
   getNextBatter,
   getOpeningLineup,
 } from './matchTeams';
+import { realtimeBus } from './realtimeBus';
+import { enqueueCommentaryGeneration } from './commentaryService';
+import { enqueueInningsSummary } from './inningsSummaryService';
+import { scorePredictionsForOver } from './predictionService';
 
 export interface FormattedBall {
   seq: number;
@@ -361,6 +365,45 @@ export async function processDelivery(
       );
 
       const scorecard = await getScorecard(matchId, prismaClient);
+
+      // Publish committed ball event immediately (never blocked by AI)
+      await realtimeBus.publish(matchId, {
+        type: 'ball',
+        ...txResult.ball,
+      });
+
+      // Trigger async AI commentary, over prediction scoring, and innings summary
+      if (prismaClient === defaultPrisma) {
+        enqueueCommentaryGeneration({
+          matchId,
+          ballId: txResult.ballId,
+          ball: txResult.ball,
+        });
+
+        if (txResult.isOverCompleted || txResult.inningsCompleted) {
+          void scorePredictionsForOver(
+            matchId,
+            txResult.ball.cycle,
+            txResult.ball.innings,
+            txResult.ball.over,
+            prismaClient
+          ).catch((err) => {
+            console.error(
+              JSON.stringify({
+                level: 'error',
+                component: 'prediction-scoring',
+                matchId,
+                error: err instanceof Error ? err.message : String(err),
+              })
+            );
+          });
+        }
+
+        if (txResult.inningsCompleted) {
+          enqueueInningsSummary(txResult.inningsId);
+        }
+      }
+
       return {
         ball: txResult.ball,
         scorecard,
@@ -391,7 +434,10 @@ async function executeDeliveryOnInnings(
   maxWickets: number,
   autoCycle: boolean
 ): Promise<{
+  ballId: string;
+  inningsId: string;
   ball: FormattedBall;
+  isOverCompleted: boolean;
   inningsCompleted: boolean;
   cycleIncremented: boolean;
 }> {
@@ -505,7 +551,10 @@ async function executeDeliveryOnInnings(
   }
 
   return {
+    ballId: savedBall.id,
+    inningsId: innings.id,
     ball: formatBallRecord(savedBall),
+    isOverCompleted,
     inningsCompleted,
     cycleIncremented,
   };

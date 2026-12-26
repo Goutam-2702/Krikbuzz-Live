@@ -36,8 +36,16 @@
   - Verified all 5 Vitest suites (37/37 tests passing), `npm run typecheck`, `npm run lint`, and `npm run build`.
   - Applied Prisma migrations `20261221000000_init` and `20261226134721_day2_innings_and_balls`, seeded PostgreSQL, and verified live simulator persistence across server restarts.
 
-### Upcoming (Day 3+ — Not Implemented Yet)
-- WebSockets / real-time broadcast streaming.
-- Live AI commentary & "Ask the Match AI" assistant.
-- Fan predictions & live leaderboard scoring.
-- Moderated real-time fan chat.
+---
+
+## Round 2: Real-Time WebSockets, Predictions, Moderated Chat, Grounded AI, Redis & PWA
+
+### Implemented & Verified
+- **Database Migration (`20261226135045_round2_realtime_predictions_chat_ai`):** Added `Prediction`, `ChatMessage`, `Commentary`, and `InningsSummary` models with unique/query indexes.
+- **M3 WebSockets & Replay:** Implemented raw `ws` server at `/ws?matchId=:id&since=:seq` with match-room isolation, race-free replay buffering, and gap recovery. Verified 50-client fan-out (`p50=123ms`, `p95=460ms`, `max=461ms`, `0` duplicates/gaps).
+- **M4 Predictions & Leaderboard:** Added `POST /api/matches/:id/predictions`, `GET /api/matches/:id/predictions`, `GET /api/matches/:id/leaderboard`, over-lock enforcement, and idempotent `10 / 3 / 0` scoring.
+- **M5 Fan Chat & Moderation:** Added `GET/POST /api/matches/:id/chat` with 5-msg/10s rate limit (`429`) and AI + deterministic moderation (`422` on abuse).
+- **M6 & G2 AI Features:** Added Gemini/Groq + deterministic fallback provider, async ball commentary, grounded `POST /api/matches/:id/ask`, and async `InningsSummary`.
+- **G1 Redis Scaling:** Added `redis:7-alpine` to `docker-compose.yml`, Redis Pub/Sub event bus, and distributed simulator leader lock.
+- **M7 Frontend, PWA, Notifications & Voice:** Upgraded `/matches/demo`, added `/profile` and `/admin`, PWA manifest + service worker offline scorecard cache, wicket notifications, and voice Ask the Match.
+- **Testing & Build:** 7/7 Vitest suites (46/46 tests) passing, 50-client load test passing, `typecheck`, `lint`, and `build` passing.

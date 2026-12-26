@@ -25,7 +25,13 @@
 - **Always-Live Demo Simulator (`apps/api/src/services/simulatorService.ts`):** Starts automatically with the backend, generates realistic T20 deliveries every ~2.5s using non-overlapping sequential `setTimeout` scheduling, transitions innings automatically, cycles indefinitely (`currentCycle` increments after Innings 2), and resumes from persisted PostgreSQL state on restart without resetting sequence numbers.
 - **Live Scoreboard UI (`/matches/demo`):** Editorial broadcast scoreboard with `useLiveMatch` cursor-based REST polling (`?since=lastSeq`), event deduplication by `seq`, current over chips, and highlighted ball-by-ball commentary log.
 
-> **Note:** WebSockets, live predictions, leaderboard scoring, fan chat, and AI commentary are scheduled for Day 3+ and are not active on Day 2.
+### Round 2 (M3–M7, G1–G2, PWA & Bonus Features)
+- **M3 Real-Time WebSockets (`/ws?matchId=:id&since=:seq`):** Raw `ws` WebSocket server with match-room isolation, race-free reconnection replay (`since` cursor + live buffer + gap recovery), and 50-client `< 1s` fan-out verified (`max 461ms`).
+- **M4 Predictions & Live Leaderboard:** Over outcome buckets (`0-5`, `6-10`, `11+`), server-side over-locking when the first ball of an over is bowled, idempotent `10 / 3 / 0` scoring, and live leaderboard updates.
+- **M5 Moderated Fan Chat:** Persistent match chat (`POST /api/matches/:id/chat`) with AI + conservative deterministic moderation (`HTTP 422` on abuse, never stored/broadcast) and 5-messages-per-10-seconds rate limiting (`HTTP 429`).
+- **M6 & G2 AI Features:** Provider-independent Gemini/Groq abstraction with deterministic fallbacks for async ball-by-ball commentary, PostgreSQL-grounded Ask the Match (`POST /api/matches/:id/ask`), and async AI innings summaries.
+- **G1 Redis Multi-Instance Scaling:** Redis Pub/Sub cross-instance broadcasting and distributed simulator leader lock (`docker-compose.yml` includes `redis:7-alpine`).
+- **M7 Frontend, PWA, Wicket Alerts & Voice:** Full Match Centre at `/matches/demo`, `/profile`, `/admin`, `/leaderboard`, installable PWA (`manifest.webmanifest` + `sw.js` offline scorecard cache), browser wicket notifications, and Web Speech API voice input/output.
 
 ## How the Cricket Scoring Engine & Simulator Work
 
@@ -154,5 +160,9 @@ npm run build
 
 ## Documentation
 
+- [Implementation Audit](docs/IMPLEMENTATION_AUDIT.md)
 - [System Architecture](docs/ARCHITECTURE.md)
+- [AI Usage & Grounding](docs/AI_USAGE.md)
+- [Test Report](docs/TEST_REPORT.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
 - [Build Log](docs/BUILD_LOG.md)
