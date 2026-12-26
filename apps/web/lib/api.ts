@@ -22,9 +22,79 @@ export interface MatchItem {
   team1: string;
   team2: string;
   status: 'UPCOMING' | 'LIVE' | 'COMPLETED' | 'ABANDONED';
+  currentCycle?: number;
   currentInnings: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface BallScoreSnapshot {
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+}
+
+export interface BallEvent {
+  seq: number;
+  innings: number;
+  cycle: number;
+  over: number;
+  ball: number;
+  batter: string;
+  bowler: string;
+  runs: number;
+  extras: number;
+  extrasType: 'WIDE' | 'NO_BALL' | 'BYE' | 'LEG_BYE' | null;
+  totalRuns: number;
+  isLegal: boolean;
+  wicket: boolean;
+  wicketType: string | null;
+  dismissedBatter: string | null;
+  createdAt: string;
+  score: BallScoreSnapshot;
+}
+
+export interface InningsHistoryItem {
+  id: string;
+  cycle: number;
+  inningsNumber: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  runRate: number;
+  status: 'ACTIVE' | 'COMPLETED';
+}
+
+export interface ScorecardData {
+  match: {
+    id: string;
+    title: string;
+    team1: string;
+    team2: string;
+    status: MatchItem['status'];
+    currentCycle: number;
+    currentInnings: number;
+  };
+  currentCycle: number;
+  currentInnings: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  runRate: number;
+  striker: string;
+  nonStriker: string;
+  currentBowler: string;
+  status: MatchItem['status'];
+  inningsStatus: 'ACTIVE' | 'COMPLETED';
+  currentOver: BallEvent[];
+  inningsHistory: InningsHistoryItem[];
 }
 
 export interface FieldValidationError {
@@ -144,6 +214,48 @@ export async function getMatchesApi(): Promise<{ matches: MatchItem[] }> {
     method: 'GET',
     cache: 'no-store',
   });
+}
+
+export async function getMatchScorecardApi(
+  matchId: string,
+  signal?: AbortSignal
+): Promise<ScorecardData> {
+  return request<ScorecardData>(`/api/matches/${encodeURIComponent(matchId)}/scorecard`, {
+    method: 'GET',
+    cache: 'no-store',
+    signal,
+  });
+}
+
+export async function getMatchBallsApi(
+  matchId: string,
+  since: number,
+  signal?: AbortSignal
+): Promise<{ balls: BallEvent[] }> {
+  return request<{ balls: BallEvent[] }>(
+    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+      signal,
+    }
+  );
+}
+
+export async function simulateDeliveryApi(
+  token: string,
+  matchId: string
+): Promise<{ ball: BallEvent; scorecard: ScorecardData }> {
+  return request<{ ball: BallEvent; scorecard: ScorecardData }>(
+    `/api/matches/${encodeURIComponent(matchId)}/simulate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
+    }
+  );
 }
 
 export async function createMatchApi(

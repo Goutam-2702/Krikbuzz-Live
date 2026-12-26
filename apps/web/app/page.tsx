@@ -80,8 +80,8 @@ export default function HomePage() {
       <section className="grid gap-8 lg:grid-cols-12 lg:items-center">
         <div className="lg:col-span-6 space-y-5">
           <div className="inline-flex items-center gap-2 rounded-[8px] border border-pitch-border bg-pitch-surface px-3 py-1 text-xs font-semibold text-pitch-green shadow-subtle">
-            <span className="h-2 w-2 rounded-full bg-pitch-green" />
-            Day 1 Foundation · Broadcast Architecture
+            <span className="h-2 w-2 rounded-full bg-[#E5484D] animate-pulse" />
+            Day 2 Live · Ball-by-Ball Scoring Engine
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-tight text-pitch-forest leading-[1.12]">
@@ -96,17 +96,17 @@ export default function HomePage() {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
-              href="/match-centre"
+              href="/matches/demo"
               className="inline-flex items-center gap-2 rounded-[8px] bg-pitch-green px-5 py-2.5 text-sm font-semibold text-white hover:bg-pitch-forest transition-colors shadow-subtle"
             >
-              Explore Demo Match
+              Watch Live Demo Match
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
-              href="/signup"
+              href="/match-centre"
               className="inline-flex items-center gap-2 rounded-[8px] border border-pitch-border bg-pitch-surface px-5 py-2.5 text-sm font-semibold text-pitch-text hover:bg-pitch-muted transition-colors"
             >
-              Create Fan Account
+              Match Centre
             </Link>
           </div>
         </div>
@@ -133,7 +133,7 @@ export default function HomePage() {
               </span>
             </div>
             <p className="mt-1 text-sm text-pitch-secondary">
-              Explicitly marked sample fixture from PostgreSQL. Live ball-by-ball simulation begins on Day 2.
+              Always-live demo fixture persisted in PostgreSQL with automatic ball-by-ball simulation.
             </p>
           </div>
           <div className="text-xs font-medium text-pitch-secondary">

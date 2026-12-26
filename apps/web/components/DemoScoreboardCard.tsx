@@ -84,14 +84,14 @@ export function DemoScoreboardCard({
       <div className="flex items-center justify-between border-t border-pitch-border bg-pitch-muted/70 px-4 py-2.5 text-xs">
         <span className="text-pitch-secondary">
           {compact
-            ? 'Seeded demo fixture · Ball simulator starts Day 2'
-            : 'Match ID: demo · Seeded PostgreSQL fixture (sample preview)'}
+            ? 'Always-live demo fixture · Updates every 2.5s'
+            : 'Match ID: demo · Persistent PostgreSQL scoreboard'}
         </span>
         <Link
-          href="/match-centre"
+          href="/matches/demo"
           className="inline-flex items-center gap-1 font-semibold text-pitch-green hover:text-pitch-forest transition-colors"
         >
-          Open Match Centre
+          Watch Live Scoreboard
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </div>

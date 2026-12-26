@@ -2,33 +2,42 @@
 
 ## Day 1: Foundation, Authentication & Editorial UI
 
-### Implemented Today (Day 1)
-- **Monorepo & Infrastructure:**
-  - Configured `npm` workspaces (`apps/web`, `apps/api`) with root scripts for development, builds, testing, and database management.
-  - Added `docker-compose.yml` for PostgreSQL 16 with persistent volume and healthcheck.
-  - Created `.env.example` and `.gitignore`.
-- **Database & Prisma:**
-  - Defined `User` and `Match` models with `Role` (`FAN`, `ADMIN`) and `MatchStatus` enums in `prisma/schema.prisma`.
-  - Created initial Prisma migration and idempotent `prisma/seed.ts` (seeds `demo` match and optional admin bootstrap via `ADMIN_EMAIL` / `ADMIN_PASSWORD`).
-- **Backend API (`apps/api`, Port 4000):**
-  - `GET /api/health` returning `{ "status": "ok" }`.
-  - `POST /api/auth/signup` (enforces `FAN` role, hashes password with `bcryptjs`, rejects duplicate emails with `409`).
-  - `POST /api/auth/login` (verifies credentials, returns JWT + sanitized user).
-  - `GET /api/auth/me` (protected profile endpoint).
-  - `GET /api/matches` & `GET /api/matches/:id` (lists available fixtures including `demo`).
-  - `POST /api/matches` (protected by `authenticate` and `requireRole(Role.ADMIN)`).
-  - Zod request validation, centralised error handling, `helmet`, and restricted CORS.
-- **Frontend (`apps/web`, Next.js App Router):**
-  - Implemented editorial cricket broadcast UI palette (`#F5F5EF` background, `#176B45` pitch green, `#17241D` deep forest, `#E5A33B` accent amber, `#E5484D` live red) with `Inter` typography and tabular numbers.
-  - Built responsive `Navbar`, `Footer`, `Logo`, `DemoScoreboardCard` (explicitly labeled `DEMO`), and `AuthForm`.
-  - Implemented Homepage (`/`), Login (`/login`), Signup (`/signup`), Match Centre (`/match-centre`), Leaderboard (`/leaderboard`), and About (`/about`).
-  - Connected authentication and match listing to the live Express API with session persistence and backend-unavailable handling.
-- **Testing:**
-  - Added Vitest + Supertest integration suite (`tests/api.test.ts`) covering health, signup, duplicate email, validation, login, invalid password, JWT auth, FAN vs ADMIN RBAC, and demo match availability.
+### Implemented (Day 1)
+- **Monorepo & Infrastructure:** Configured `npm` workspaces (`apps/web`, `apps/api`), `docker-compose.yml` for PostgreSQL 16, `.env.example`, and `.gitignore`.
+- **Database & Prisma:** Defined `User` and `Match` models with `Role` (`FAN`, `ADMIN`) and `MatchStatus` enums; added initial migration and idempotent `prisma/seed.ts`.
+- **Backend API (`apps/api`):** Implemented `/api/health`, `/api/auth/*`, `/api/matches`, Zod validation, centralised error handling, `helmet`, and CORS.
+- **Frontend (`apps/web`):** Implemented editorial cricket UI (`#F5F5EF`, `#176B45`, `#17241D`, `#E5A33B`, `#E5484D`) with Homepage, Login, Signup, Match Centre, Leaderboard, and About pages.
+- **Testing:** Added Vitest + Supertest API integration and unit tests.
 
-### Upcoming (Day 2+ — Not Implemented Yet)
-- Deterministic Ball-by-Ball Simulator engine.
-- WebSockets / real-time scoreboard streaming.
+---
+
+## Day 2: Cricket Scoring Engine, Persistent Ball-by-Ball Storage & Always-Live Simulator
+
+### Implemented Today (Day 2)
+- **Database Schema & Migration:**
+  - Extended `Match` with `currentCycle` and relations to `Innings` and `Ball`.
+  - Added `Innings` model with unique constraint `(matchId, cycle, inningsNumber)` and persistent `runs`, `wickets`, `legalBalls`, `striker`, `nonStriker`, `currentBowler`, and `status`.
+  - Added `Ball` model with unique constraint `(matchId, seq)`, indexed `(matchId, seq)` and `(inningsId, seq)`, `extrasType`, `wicketType`, `dismissedBatter`, and post-ball score snapshot fields.
+- **Pure Cricket Scoring Engine (`apps/api/src/services/scoringEngine.ts`):**
+  - Implemented `calculateDelivery`, `calculateOvers`, `calculateBallPosition`, `calculateRunRate`, `isInningsComplete`, `calculateInningsScore`, and `rotateStrike`.
+  - Enforced cricket rules: wides/no-balls do not increment `legalBalls`, byes/leg-byes count as legal balls, no-ball + bat runs combine into `totalRuns`, overs format via integer `legalBalls`, and zero-ball run rate returns `0`.
+- **Transactional Persistence & Simulator (`matchScoringService.ts`, `simulatorService.ts`, `deliveryGenerator.ts`):**
+  - Implemented `processDelivery`, `completeInnings`, `startNextInnings`, `getBallsSince`, and `getScorecard` using `prisma.$transaction` with `FOR UPDATE` row locking on `matches`.
+  - Implemented `DemoMatchSimulator` with single-loop guard, non-overlapping sequential `setTimeout` (~2.5s), injectable RNG, graceful shutdown, and endless demo cycle transitions without resetting `seq`.
+- **API Endpoints (`apps/api/src/routes/matchRoutes.ts`):**
+  - `GET /api/matches/:id/balls?since=:seq` (cursor-based persistent delivery log).
+  - `GET /api/matches/:id/scorecard` (persistent match scorecard, crease batters, bowler, current over).
+  - `POST /api/matches/:id/simulate` (admin-only controlled simulation step returning `401`/`403` for unauthorized/FAN requests).
+- **Live Scoreboard Frontend (`apps/web`):**
+  - Added `useLiveMatch` hook with cursor-based REST polling (`?since=lastSeq`), `seq` deduplication, and clean unmount cleanup.
+  - Built `/matches/demo` (`LiveScoreboard`) displaying live score, overs, run rate, striker/non-striker, bowler, current over chips, and highlighted ball-by-ball timeline.
+- **Testing & Verification:**
+  - Added `tests/scoringEngine.test.ts` (10 unit tests), `tests/simulator.unit.test.ts` (4 unit tests), and `tests/day2.api.test.ts` (4 PostgreSQL integration tests).
+  - Verified all 5 Vitest suites (37/37 tests passing), `npm run typecheck`, `npm run lint`, and `npm run build`.
+  - Applied Prisma migrations `20261221000000_init` and `20261226134721_day2_innings_and_balls`, seeded PostgreSQL, and verified live simulator persistence across server restarts.
+
+### Upcoming (Day 3+ — Not Implemented Yet)
+- WebSockets / real-time broadcast streaming.
 - Live AI commentary & "Ask the Match AI" assistant.
 - Fan predictions & live leaderboard scoring.
 - Moderated real-time fan chat.

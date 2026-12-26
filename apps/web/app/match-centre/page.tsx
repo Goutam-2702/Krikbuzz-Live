@@ -181,10 +181,20 @@ export default function MatchCentrePage() {
                   </div>
                 </div>
 
-                <div className="border-t border-pitch-border bg-pitch-muted/60 px-4 py-2 text-xs text-pitch-secondary">
-                  {isDemo
-                    ? 'Seeded sample fixture · Ball-by-ball engine scheduled for Day 2.'
-                    : 'Registered fixture · Ready for live scoring.'}
+                <div className="border-t border-pitch-border bg-pitch-muted/60 px-4 py-2 text-xs text-pitch-secondary flex items-center justify-between">
+                  <span>
+                    {isDemo
+                      ? 'Always-live demo fixture · Persistent ball-by-ball engine.'
+                      : 'Registered fixture · Ready for live scoring.'}
+                  </span>
+                  {isDemo && (
+                    <Link
+                      href="/matches/demo"
+                      className="font-semibold text-pitch-green hover:text-pitch-forest"
+                    >
+                      Open Live Scoreboard →
+                    </Link>
+                  )}
                 </div>
               </article>
             );

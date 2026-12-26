@@ -19,6 +19,27 @@ enum MatchStatus {
   ABANDONED
 }
 
+enum InningsStatus {
+  ACTIVE
+  COMPLETED
+}
+
+enum ExtrasType {
+  WIDE
+  NO_BALL
+  BYE
+  LEG_BYE
+}
+
+enum WicketType {
+  BOWLED
+  CAUGHT
+  LBW
+  RUN_OUT
+  STUMPED
+  HIT_WICKET
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -37,19 +58,80 @@ model Match {
   team1          String
   team2          String
   status         MatchStatus @default(UPCOMING)
+  currentCycle   Int         @default(1)
   currentInnings Int         @default(1)
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
+  innings        Innings[]
+  balls          Ball[]
+
   @@map("matches")
 }
 
+model Innings {
+  id            String        @id @default(cuid())
+  matchId       String
+  cycle         Int           @default(1)
+  inningsNumber Int
+  battingTeam   String
+  bowlingTeam   String
+  runs          Int           @default(0)
+  wickets       Int           @default(0)
+  legalBalls    Int           @default(0)
+  status        InningsStatus @default(ACTIVE)
+  striker       String
+  nonStriker    String
+  currentBowler String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  match Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  balls Ball[]
+
+  @@unique([matchId, cycle, inningsNumber])
+  @@index([matchId, status])
+  @@map("innings")
+}
+
+model Ball {
+  id              String      @id @default(cuid())
+  matchId         String
+  inningsId       String
+  cycle           Int
+  inningsNumber   Int
+  seq             Int
+  over            Int
+  ball            Int
+  batterName      String
+  bowlerName      String
+  runs            Int         @default(0)
+  extras          Int         @default(0)
+  extrasType      ExtrasType?
+  totalRuns       Int
+  isLegal         Boolean
+  wicket          Boolean     @default(false)
+  wicketType      WicketType?
+  dismissedBatter String?
+  scoreRuns       Int         @default(0)
+  scoreWickets    Int         @default(0)
+  scoreLegalBalls Int         @default(0)
+  createdAt       DateTime    @default(now())
+
+  match   Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+  @@index([matchId, seq])
+  @@index([inningsId, seq])
+  @@index([matchId, cycle, inningsNumber])
+  @@map("balls")
+}
+
 // ============================================================================
-// DAY 2+ ARCHITECTURAL ROADMAP (Not implemented on Day 1)
+// DAY 3+ ARCHITECTURAL ROADMAP
 // ============================================================================
 // Future models planned for subsequent days:
-// - Innings: tracks battingTeam, bowlingTeam, totalRuns, wickets, overs, matchId
-// - Ball: ball-by-ball event log (over, ballNumber, runs, extras, isWicket, inningsId)
 // - Commentary: AI-generated & broadcast commentary linked to Match & Ball
 // - Prediction: fan match/over predictions linked to User & Match
 // - ChatMessage: real-time fan chat messages linked to User & Match
