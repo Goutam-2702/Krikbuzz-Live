@@ -105,6 +105,7 @@ export function useLiveMatch(
   const seenSeqsRef = useRef<Set<number>>(new Set());
   const seenChatIdsRef = useRef<Set<string>>(new Set());
   const notifiedWicketSeqsRef = useRef<Set<number>>(new Set());
+  const scorecardDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onWicketRef = useRef(options.onWicket);
   onWicketRef.current = options.onWicket;
 
@@ -299,15 +300,36 @@ export function useLiveMatch(
             setLastUpdated(new Date());
             setIsOfflineCached(false);
 
-            // Refresh scorecard to stay in sync with striker/bowler/innings transitions
-            void getMatchScorecardApi(matchId)
-              .then((sc) => {
-                if (!unmounted) {
-                  setScorecard(sc);
-                  saveOfflineScorecard(matchId, sc);
-                }
-              })
-              .catch(() => undefined);
+            // Optimistically update scorecard totals from the ball snapshot
+            setScorecard((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    runs: payload.score.runs,
+                    wickets: payload.score.wickets,
+                    overs: payload.score.overs,
+                    runRate: payload.score.runRate,
+                    currentInnings: payload.innings,
+                    currentCycle: payload.cycle,
+                  }
+                : prev
+            );
+
+            // Debounce full scorecard fetch so initial WS replay of N balls triggers only 1 request
+            if (scorecardDebounceRef.current) {
+              clearTimeout(scorecardDebounceRef.current);
+            }
+            scorecardDebounceRef.current = setTimeout(() => {
+              if (unmounted) return;
+              void getMatchScorecardApi(matchId)
+                .then((sc) => {
+                  if (!unmounted) {
+                    setScorecard(sc);
+                    saveOfflineScorecard(matchId, sc);
+                  }
+                })
+                .catch(() => undefined);
+            }, 350);
           } else if (payload.type === 'commentary') {
             setCommentaryBySeq((prev) => ({
               ...prev,
@@ -387,6 +409,7 @@ export function useLiveMatch(
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (scorecardDebounceRef.current) clearTimeout(scorecardDebounceRef.current);
       ws?.close();
     };
   }, [matchId, loadSnapshot, applyBallEvents, appendChatMessage]);

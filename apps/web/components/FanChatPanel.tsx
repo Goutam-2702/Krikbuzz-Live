@@ -103,6 +103,8 @@ export function FanChatPanel({
         ) : (
           <form onSubmit={handleSend} className="flex items-center gap-2">
             <input
+              id="fan-chat-input"
+              name="message"
               type="text"
               value={text}
               onChange={(e) => setText(e.target.value)}

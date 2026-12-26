@@ -78,7 +78,7 @@ export default function HomePage() {
     <div className="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14 space-y-16">
       {/* Compact Editorial Hero */}
       <section className="grid gap-8 lg:grid-cols-12 lg:items-center">
-        <div className="lg:col-span-6 space-y-5">
+        <div className="lg:col-span-6 min-w-0 space-y-5">
           <div className="inline-flex items-center gap-2 rounded-[8px] border border-pitch-border bg-pitch-surface px-3 py-1 text-xs font-semibold text-pitch-green shadow-subtle">
             <span className="h-2 w-2 rounded-full bg-[#E5484D] animate-pulse" />
             Day 2 Live · Ball-by-Ball Scoring Engine
@@ -112,7 +112,7 @@ export default function HomePage() {
         </div>
 
         {/* Scoreboard-inspired broadcast preview */}
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <DemoScoreboardCard match={demoMatch} compact />
         </div>
       </section>

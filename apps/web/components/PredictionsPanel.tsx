@@ -103,7 +103,7 @@ export function PredictionsPanel({
   return (
     <div className="grid gap-4 lg:grid-cols-12">
       {/* Over Prediction Form */}
-      <section className="lg:col-span-6 rounded-[12px] border border-[#E2E6DF] bg-white p-5 shadow-subtle space-y-4">
+      <section className="lg:col-span-6 min-w-0 rounded-[12px] border border-[#E2E6DF] bg-white p-5 shadow-subtle space-y-4">
         <div className="flex items-center justify-between border-b border-[#E2E6DF] pb-3">
           <div className="flex items-center gap-2">
             <Target className="h-4 w-4 text-[#176B45]" />
@@ -238,7 +238,7 @@ export function PredictionsPanel({
       </section>
 
       {/* Live Leaderboard */}
-      <section className="lg:col-span-6 rounded-[12px] border border-[#E2E6DF] bg-white p-5 shadow-subtle space-y-3">
+      <section className="lg:col-span-6 min-w-0 rounded-[12px] border border-[#E2E6DF] bg-white p-5 shadow-subtle space-y-3">
         <div className="flex items-center justify-between border-b border-[#E2E6DF] pb-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-[#E5A33B]" />

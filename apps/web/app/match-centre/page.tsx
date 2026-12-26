@@ -145,7 +145,7 @@ export default function MatchCentrePage() {
             return (
               <article
                 key={match.id}
-                className="rounded-[12px] border border-pitch-border bg-pitch-surface shadow-card overflow-hidden"
+                className="min-w-0 rounded-[12px] border border-pitch-border bg-pitch-surface shadow-card overflow-hidden"
               >
                 <div className="flex items-center justify-between bg-pitch-forest px-4 py-2.5 text-white">
                   <div className="flex items-center gap-2 min-w-0">
@@ -181,7 +181,7 @@ export default function MatchCentrePage() {
                   </div>
                 </div>
 
-                <div className="border-t border-pitch-border bg-pitch-muted/60 px-4 py-2 text-xs text-pitch-secondary flex items-center justify-between">
+                <div className="border-t border-pitch-border bg-pitch-muted/60 px-4 py-2 text-xs text-pitch-secondary flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {isDemo
                       ? 'Always-live demo fixture · Persistent ball-by-ball engine.'

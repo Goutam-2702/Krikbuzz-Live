@@ -182,6 +182,8 @@ export function AskMatchPanel({ matchId }: { matchId: string }) {
 
         <form onSubmit={handleFormSubmit} className="flex items-center gap-2">
           <input
+            id="ask-match-input"
+            name="question"
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}

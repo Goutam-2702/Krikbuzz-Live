@@ -26,7 +26,7 @@ export function DemoScoreboardCard({
   const innings = match?.currentInnings ?? 1;
 
   return (
-    <div className="rounded-[12px] border border-pitch-border bg-pitch-surface shadow-card overflow-hidden">
+    <div className="w-full min-w-0 rounded-[12px] border border-pitch-border bg-pitch-surface shadow-card overflow-hidden">
       {/* Deep forest broadcast header bar */}
       <div className="flex items-center justify-between bg-pitch-forest px-4 py-2.5 text-white">
         <div className="flex items-center gap-2 min-w-0">
@@ -81,7 +81,7 @@ export function DemoScoreboardCard({
       </div>
 
       {/* Footer strip */}
-      <div className="flex items-center justify-between border-t border-pitch-border bg-pitch-muted/70 px-4 py-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pitch-border bg-pitch-muted/70 px-4 py-2.5 text-xs">
         <span className="text-pitch-secondary">
           {compact
             ? 'Always-live demo fixture · Updates every 2.5s'

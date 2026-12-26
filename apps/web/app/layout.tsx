@@ -26,11 +26,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="font-sans bg-pitch-bg text-pitch-text antialiased flex min-h-screen flex-col">
+      <body className="font-sans bg-pitch-bg text-pitch-text antialiased flex min-h-screen flex-col overflow-x-hidden">
         <PwaRegistrar />
         <AuthProvider>
           <Navbar />
-          <main className="flex-1">{children}</main>
+          <main className="flex-1 min-w-0">{children}</main>
           <Footer />
         </AuthProvider>
       </body>

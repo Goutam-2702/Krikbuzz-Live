@@ -291,8 +291,8 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
           </div>
         </div>
 
-        <div className="grid gap-6 p-5 sm:grid-cols-12 sm:items-center border-b border-[#E2E6DF]">
-          <div className="sm:col-span-7 space-y-2">
+        <div className="grid gap-5 p-4 sm:p-5 sm:grid-cols-12 sm:items-center border-b border-[#E2E6DF]">
+          <div className="sm:col-span-7 min-w-0 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#66736A]">
               <span>Batting</span>
               <span>·</span>
@@ -324,28 +324,28 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
             )}
           </div>
 
-          <div className="sm:col-span-5 grid grid-cols-3 gap-3 rounded-[10px] border border-[#E2E6DF] bg-[#F5F5EF] p-3.5 text-center score-tabular">
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
+          <div className="sm:col-span-5 min-w-0 grid grid-cols-3 gap-2 sm:gap-3 rounded-[10px] border border-[#E2E6DF] bg-[#F5F5EF] p-2.5 sm:p-3.5 text-center score-tabular">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
                 CRR
               </p>
-              <p className="mt-0.5 text-lg font-bold text-[#17241D]">
+              <p className="mt-0.5 text-base sm:text-lg font-bold text-[#17241D]">
                 {scorecard.runRate.toFixed(2)}
               </p>
             </div>
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
                 Overs
               </p>
-              <p className="mt-0.5 text-lg font-bold text-[#17241D]">
+              <p className="mt-0.5 text-base sm:text-lg font-bold text-[#17241D]">
                 {scorecard.overs} / 20
               </p>
             </div>
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wider text-[#66736A]">
                 Wickets
               </p>
-              <p className="mt-0.5 text-lg font-bold text-[#17241D]">
+              <p className="mt-0.5 text-base sm:text-lg font-bold text-[#17241D]">
                 {10 - scorecard.wickets} left
               </p>
             </div>
@@ -429,10 +429,10 @@ export function LiveScoreboard({ matchId }: { matchId: string }) {
 
       {/* Ask the Match AI + Moderated Fan Chat */}
       <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <AskMatchPanel matchId={matchId} />
         </div>
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 min-w-0">
           <FanChatPanel
             matchId={matchId}
             messages={chatMessages}
