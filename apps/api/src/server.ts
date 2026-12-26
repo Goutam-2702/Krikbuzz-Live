@@ -5,8 +5,8 @@ import { realtimeBus } from './services/realtimeBus';
 import { startDemoSimulator, stopDemoSimulator } from './services/simulatorService';
 import { attachWebSocketServer } from './ws/wsServer';
 
-const server = app.listen(env.API_PORT, async () => {
-  console.log(`Krikbuzz Live API listening on http://localhost:${env.API_PORT}`);
+const server = app.listen(env.API_PORT, '0.0.0.0', async () => {
+  console.log(`Krikbuzz Live API listening on http://0.0.0.0:${env.API_PORT}`);
   await realtimeBus.initRedis();
   if (env.NODE_ENV !== 'test' && !env.SIMULATOR_DISABLED) {
     void startDemoSimulator();

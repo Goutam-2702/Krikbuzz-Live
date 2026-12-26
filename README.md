@@ -161,6 +161,7 @@ npm run build
 ## Documentation
 
 - [Implementation Audit](docs/IMPLEMENTATION_AUDIT.md)
+- [Production Deployment Audit](docs/PRODUCTION_DEPLOYMENT_AUDIT.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [AI Usage & Grounding](docs/AI_USAGE.md)
 - [Test Report](docs/TEST_REPORT.md)

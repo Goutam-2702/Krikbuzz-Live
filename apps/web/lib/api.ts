@@ -2,6 +2,10 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') || 'http://localhost:4000';
 
 export function getWsBaseUrl(): string {
+  const explicit = process.env.NEXT_PUBLIC_WS_URL?.trim().replace(/\/+$/, '');
+  if (explicit) {
+    return explicit;
+  }
   if (API_BASE_URL.startsWith('https://')) {
     return API_BASE_URL.replace(/^https:\/\//, 'wss://');
   }

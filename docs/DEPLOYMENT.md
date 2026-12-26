@@ -2,35 +2,82 @@
 
 ## 1. Architecture & Hosting Requirements
 
-Because Krikbuzz Live runs a **persistent raw WebSocket server (`/ws`)** and an **autonomous background match simulator**, the backend (`apps/api`) **must** be deployed on a persistent Node.js / Docker host (e.g., Railway, Render Web Service, Fly.io, DigitalOcean App Platform, or a VPS), **not** a stateless serverless function platform.
+Because Krikbuzz Live runs a **persistent raw WebSocket server (`/ws`)** and an **autonomous background match simulator**, the backend (`apps/api`) **must** be deployed on a persistent Node.js / Docker host (Railway), **not** a stateless serverless function platform.
 
-The frontend (`apps/web`) can be deployed on Vercel, Netlify, or as a Docker container (`Dockerfile.web`).
+- **Backend + PostgreSQL + Redis:** [Railway](https://railway.com/) using `railway.toml` + `Dockerfile.api`
+- **Frontend (Next.js App Router):** [Vercel](https://vercel.com/) with Root Directory `apps/web`
 
-## 2. Included Production Artifacts
+---
 
-- `Dockerfile.api`: Builds `apps/api`, generates Prisma Client, runs `prisma migrate deploy` + `prisma/seed.ts`, and starts `node apps/api/dist/server.js`.
-- `Dockerfile.web`: Builds the Next.js production bundle and serves `apps/web` on port `3000`.
-- `docker-compose.yml`: Local/staging PostgreSQL 16 + Redis 7 services.
+## 2. Phase 1 — Google OAuth Setup (Optional)
 
-## 3. Required Environment Variables
+Email/password signup & login work without Google credentials. To enable **Continue with Google**:
 
-### Backend (`apps/api`)
-- `DATABASE_URL`: PostgreSQL connection string (e.g. `postgresql://user:pass@host:5432/krikbuzz_live?schema=public`)
-- `REDIS_URL`: Redis connection string (required for multi-instance WebSocket Pub/Sub & distributed simulator leader lock)
-- `JWT_SECRET`: Strong random secret (32+ chars)
-- `API_PORT`: `4000`
-- `FRONTEND_ORIGIN`: Comma-separated allowed origins (e.g. `https://krikbuzz-live.vercel.app,http://localhost:3000`)
-- `AI_PROVIDER`: `auto` | `gemini` | `groq` | `fallback`
-- `GEMINI_API_KEY` / `GROQ_API_KEY`: Optional AI provider credentials
-- `ADMIN_EMAIL` / `ADMIN_PASSWORD`: Admin bootstrap credentials for `prisma/seed.ts`
+1. Open [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Credentials**.
+2. Click **Create Credentials** → **OAuth client ID** → Application type: **Web application**.
+3. Under **Authorized JavaScript origins**, add:
+   - `http://localhost:3000`
+   - `https://<YOUR-VERCEL-DOMAIN>`
+4. Under **Authorized redirect URIs**, add:
+   - `http://localhost:3000`
+   - `https://<YOUR-VERCEL-DOMAIN>`
+   *(Note: Krikbuzz Live uses Google Identity Services ID tokens via `POST /api/auth/google`, not a server-side OAuth redirect callback.)*
+5. Copy the **Client ID** and set:
+   - Backend (Railway): `GOOGLE_CLIENT_ID=<client-id>`
+   - Frontend (Vercel): `NEXT_PUBLIC_GOOGLE_CLIENT_ID=<client-id>`
 
-### Frontend (`apps/web`)
-- `NEXT_PUBLIC_API_URL`: Public HTTPS URL of the deployed backend (e.g. `https://api.krikbuzz-live.example.com`)
+---
 
-## 4. Deployment Steps
+## 3. Phase 2 — AI Provider Setup (Gemini or Groq)
 
-1. Provision a managed PostgreSQL 16 database and (optionally for multi-instance scaling) a Redis instance.
-2. Deploy `Dockerfile.api` to a persistent container host with the backend environment variables above.
-3. Verify `GET https://<backend-host>/api/health` returns `{"status":"ok"}` and `wss://<backend-host>/ws?matchId=demo&since=0` streams ball events.
-4. Deploy `apps/web` (or `Dockerfile.web`) with `NEXT_PUBLIC_API_URL=https://<backend-host>`.
-5. Verify in an incognito browser: `/`, `/signup`, `/login`, `/matches/demo`, predictions, leaderboard, chat, Ask the Match, offline PWA scorecard, and `/admin`.
+Without an API key, Krikbuzz Live runs its deterministic fallback commentary, grounded templates, and conservative moderation filter. To enable live LLM responses:
+
+- **Google Gemini:** Get a key from [Google AI Studio](https://aistudio.google.com/) and set `GEMINI_API_KEY=<key>` (`GEMINI_MODEL=gemini-2.0-flash`).
+- **Groq:** Get a key from [Groq Console](https://console.groq.com/) and set `GROQ_API_KEY=<key>` (`GROQ_MODEL=llama-3.1-8b-instant`).
+- Keep `AI_PROVIDER=auto` (or set `gemini` / `groq`). **Never** expose AI keys via `NEXT_PUBLIC_*`.
+
+---
+
+## 4. Phase 3 — Railway Backend Deployment
+
+1. Create a new project in [Railway](https://railway.com/) from `https://github.com/Goutam-2702/Krikbuzz-Live`.
+2. Add **PostgreSQL** and **Redis** services in the same Railway project.
+3. Railway will automatically detect `railway.toml` and build `Dockerfile.api` (which runs `prisma migrate deploy`, `prisma/seed.ts`, and `node apps/api/dist/server.js` on `0.0.0.0:$PORT`).
+4. Set the backend environment variables in Railway:
+   - `NODE_ENV=production`
+   - `DATABASE_URL=${{Postgres.DATABASE_URL}}`
+   - `REDIS_URL=${{Redis.REDIS_URL}}`
+   - `JWT_SECRET=<32+ char random secret>`
+   - `FRONTEND_ORIGIN=https://<YOUR-VERCEL-DOMAIN>,http://localhost:3000`
+   - `AI_PROVIDER=auto`
+   - `GEMINI_API_KEY=<optional>` / `GROQ_API_KEY=<optional>`
+   - `GOOGLE_CLIENT_ID=<optional>`
+   - `ADMIN_EMAIL=<optional>` / `ADMIN_PASSWORD=<optional>`
+5. Verify `GET https://<YOUR-RAILWAY-DOMAIN>/api/health` returns `{"status":"ok"}`.
+
+---
+
+## 5. Phase 4 — Vercel Frontend Deployment
+
+1. Import `https://github.com/Goutam-2702/Krikbuzz-Live` in [Vercel](https://vercel.com/).
+2. Set **Root Directory** to `apps/web` and **Framework Preset** to `Next.js`.
+3. Set environment variables in Vercel:
+   - `NEXT_PUBLIC_API_URL=https://<YOUR-RAILWAY-DOMAIN>`
+   - `NEXT_PUBLIC_WS_URL=wss://<YOUR-RAILWAY-DOMAIN>`
+   - `NEXT_PUBLIC_GOOGLE_CLIENT_ID=<optional>`
+4. Deploy (or redeploy after updating `NEXT_PUBLIC_*` variables, as Next.js embeds them at build time).
+
+---
+
+## 6. Phase 5 — Production Verification
+
+```bash
+# 1. Health check
+curl https://<YOUR-RAILWAY-DOMAIN>/api/health
+
+# 2. Scorecard & ball history
+curl https://<YOUR-RAILWAY-DOMAIN>/api/matches/demo/scorecard
+curl "https://<YOUR-RAILWAY-DOMAIN>/api/matches/demo/balls?since=0"
+```
+
+Open `https://<YOUR-VERCEL-DOMAIN>/matches/demo` in an incognito browser to verify WebSocket streaming, predictions, leaderboard, moderated chat, Ask the Match, and PWA offline caching.
